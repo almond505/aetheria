@@ -583,7 +583,7 @@ export const Lounge: React.FC = () => {
 
       {/* Bottom Dialogue + Compact Trigger Bar (above floating dock) */}
       {!cleanView && (
-        <div className="absolute inset-x-0 bottom-[76px] z-30 px-3 flex flex-col gap-2 pointer-events-none">
+        <div className="absolute inset-x-0 bottom-[54px] z-30 px-3 flex flex-col gap-2 pointer-events-none">
           {/* Frosted Dialogue Box */}
           <AnimatePresence>
             {!drawerTab && (
@@ -675,7 +675,7 @@ export const Lounge: React.FC = () => {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.6 }}
             transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-            className="absolute inset-x-0 bottom-0 h-[38%] z-40 glass-panel-strong rounded-t-3xl border-t border-white flex flex-col overflow-hidden pb-[74px]"
+            className="absolute inset-x-0 bottom-0 h-[38%] z-40 glass-panel-strong rounded-t-3xl border-t border-white flex flex-col overflow-hidden pb-[54px]"
           >
             {/* Drawer Header */}
             <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/70 shrink-0">

@@ -27,6 +27,7 @@ import { BattleArenaBg } from './BattleArenaBg';
 import { WeaponArt } from './WeaponArt';
 
 type BattlePhase = 'fighting' | 'ultimate' | 'victory' | 'ko';
+type HeroAction = 'idle' | 'attack' | 'skill' | 'dodge-left' | 'dodge-right' | 'ult';
 
 interface FloatingNumber {
   id: number;
@@ -158,7 +159,7 @@ export const Battle: React.FC = () => {
   const [elementalVfxs, setElementalVfxs] = useState<ElementalVfx[]>([]);
   const [bossAttackVfxs, setBossAttackVfxs] = useState<BossAttackVfx[]>([]);
   const [bossHitPulse, setBossHitPulse] = useState<number>(0);
-  const [heroLunge, setHeroLunge] = useState<boolean>(false);
+  const [heroAction, setHeroAction] = useState<HeroAction>('idle');
   const [evadeGhosts, setEvadeGhosts] = useState<boolean>(false);
   const [impactFlash, setImpactFlash] = useState<boolean>(false);
   const [cameraPunch, setCameraPunch] = useState<boolean>(false);
@@ -167,7 +168,8 @@ export const Battle: React.FC = () => {
   const [screenShake, setScreenShake] = useState<number>(0);
   const [calloutBanner, setCalloutBanner] = useState<{ text: string; tone: 'cyan' | 'amber' } | null>(null);
   const [koImpactPhase, setKoImpactPhase] = useState<boolean>(false);
-  const [ultStep, setUltStep] = useState<'cutin' | 'finisher' | null>(null);
+  const [ultStep, setUltStep] = useState<'cutin' | 'beam' | 'explosion' | null>(null);
+  const dodgeDirRef = useRef<1 | -1>(1);
 
   // Mutable refs for 50ms loop & async callbacks
   const phaseRef = useRef<BattlePhase>(phase);
@@ -307,7 +309,7 @@ export const Battle: React.FC = () => {
     setFloatingTexts([]);
     setElementalVfxs([]);
     setBossAttackVfxs([]);
-    setHeroLunge(false);
+    setHeroAction('idle');
     setEvadeGhosts(false);
     setImpactFlash(false);
     setCameraPunch(false);
@@ -368,7 +370,13 @@ export const Battle: React.FC = () => {
   }, [grantBattleReward, scheduleTimeout, setCinematicActive]);
 
   const dealDamageToBoss = useCallback(
-    (multiplier: number, element: ElementType, label?: string, punchOnHit?: boolean) => {
+    (
+      multiplier: number,
+      element: ElementType,
+      label?: string,
+      punchOnHit?: boolean,
+      suppressAttackSfx?: boolean
+    ) => {
       if (phaseRef.current !== 'fighting' && phaseRef.current !== 'ultimate') return;
       const effectiveCrit = Math.min(0.98, stats.critRate + (counterBuffMsRef.current > 0 ? 0.35 : 0));
       const isCrit = Math.random() < effectiveCrit;
@@ -376,10 +384,12 @@ export const Battle: React.FC = () => {
       const raw = stats.atk * multiplier * variance * (isCrit ? 1.55 : 1);
       const dmg = Math.max(1, Math.round(raw));
 
-      if (isCrit) {
-        sfx.playCrit();
-      } else {
-        sfx.playAttack(element);
+      if (!suppressAttackSfx) {
+        if (isCrit) {
+          sfx.playCrit();
+        } else {
+          sfx.playAttack(element);
+        }
       }
 
       if (isCrit || punchOnHit) {
@@ -492,8 +502,10 @@ export const Battle: React.FC = () => {
     gcdMsRef.current = BASIC_GCD_MS;
     setGcdMs(BASIC_GCD_MS);
 
-    setHeroLunge(true);
-    scheduleTimeout(() => setHeroLunge(false), 160);
+    setHeroAction('attack');
+    scheduleTimeout(() => {
+      setHeroAction((curr) => (curr === 'attack' ? 'idle' : curr));
+    }, 210);
 
     spawnElementalVfx(char.element, 'basic');
     dealDamageToBoss(1.0, char.element);
@@ -508,8 +520,12 @@ export const Battle: React.FC = () => {
     skillCdMsRef.current = SKILL_CD_MS;
     setSkillCdMs(SKILL_CD_MS);
 
-    setHeroLunge(true);
-    scheduleTimeout(() => setHeroLunge(false), 200);
+    setHeroAction('skill');
+    scheduleTimeout(() => {
+      setHeroAction((curr) => (curr === 'skill' ? 'idle' : curr));
+    }, 380);
+
+    sfx.playSkill(weapon.element);
 
     const isInterrupt = bossGaugeRef.current >= WARNING_THRESHOLD;
     if (isInterrupt) {
@@ -525,6 +541,7 @@ export const Battle: React.FC = () => {
       isInterrupt ? 2.45 : 1.75,
       weapon.element,
       isInterrupt ? 'INTERRUPT BREAK!' : weapon.skillName.toUpperCase(),
+      true,
       true
     );
 
@@ -538,10 +555,18 @@ export const Battle: React.FC = () => {
     evadeCdMsRef.current = EVADE_CD_MS;
     setEvadeCdMs(EVADE_CD_MS);
 
+    dodgeDirRef.current = dodgeDirRef.current === 1 ? -1 : 1;
+    const dodgeAction: HeroAction = dodgeDirRef.current === -1 ? 'dodge-left' : 'dodge-right';
+    setHeroAction(dodgeAction);
     setEvadeGhosts(true);
+    scheduleTimeout(() => {
+      setHeroAction((curr) => (curr === dodgeAction ? 'idle' : curr));
+    }, 320);
     scheduleTimeout(() => setEvadeGhosts(false), 380);
 
     const isPerfect = bossGaugeRef.current >= WARNING_THRESHOLD;
+    sfx.playDodge(isPerfect);
+
     if (isPerfect) {
       bossGaugeRef.current = 0;
       setBossGauge(0);
@@ -553,7 +578,6 @@ export const Battle: React.FC = () => {
       ultEnergyRef.current = nextUlt;
       setUltEnergy(nextUlt);
 
-      sfx.playDodge();
       setEvadeFlash(true);
       showCallout('PERFECT EVADE // MATRIX', 'cyan');
       spawnFloatingText('MATRIX EVADE', '#0EA5E9', {
@@ -562,8 +586,7 @@ export const Battle: React.FC = () => {
       });
       scheduleTimeout(() => setEvadeFlash(false), 450);
     } else {
-      sfx.playTap();
-      spawnFloatingText('DASH', '#64748B', { isPlayer: true });
+      spawnFloatingText('SIDE DASH', '#64748B', { isPlayer: true });
     }
   };
 
@@ -574,39 +597,47 @@ export const Battle: React.FC = () => {
     setUltEnergy(0);
     phaseRef.current = 'ultimate';
     setPhase('ultimate');
+    setHeroAction('ult');
     setUltStep('cutin');
     setCinematicActive(true);
     sfx.playUltimateCutIn();
 
     scheduleTimeout(() => {
-      setUltStep('finisher');
+      setUltStep('beam');
+      sfx.playUltimateFinisher(char.element);
       spawnElementalVfx(char.element, 'ult', -32);
       spawnElementalVfx(char.element, 'ult', 28);
       setScreenShake((n) => n + 1);
+      triggerCameraPunch();
 
-      const healAmount = Math.round(stats.maxHp * 0.25);
-      const healedHp = Math.min(stats.maxHp, playerHpRef.current + healAmount);
-      playerHpRef.current = healedHp;
-      setPlayerHp(healedHp);
-      spawnFloatingText(`+${healAmount} HP`, '#10B981', { isPlayer: true, subLabel: 'RESONANCE HEAL' });
-
-      dealDamageToBoss(1.8, char.element, char.ultimateName.toUpperCase(), true);
+      dealDamageToBoss(1.8, char.element, char.ultimateName.toUpperCase(), true, true);
 
       scheduleTimeout(() => {
+        setUltStep('explosion');
+        setScreenShake((n) => n + 1);
+        triggerCameraPunch();
+
+        const healAmount = Math.round(stats.maxHp * 0.25);
+        const healedHp = Math.min(stats.maxHp, playerHpRef.current + healAmount);
+        playerHpRef.current = healedHp;
+        setPlayerHp(healedHp);
+        spawnFloatingText(`+${healAmount} HP`, '#10B981', { isPlayer: true, subLabel: 'RESONANCE HEAL' });
+
         if (bossHpRef.current > 0) {
-          dealDamageToBoss(2.4, char.element, 'FINISHER!', true);
+          dealDamageToBoss(2.4, char.element, 'FINISHER!', true, true);
         }
-      }, 220);
+      }, 450);
 
       scheduleTimeout(() => {
         setUltStep(null);
+        setHeroAction('idle');
         setCinematicActive(false);
         if (bossHpRef.current > 0 && phaseRef.current === 'ultimate') {
           phaseRef.current = 'fighting';
           setPhase('fighting');
         }
-      }, 850);
-    }, 1250);
+      }, 1150);
+    }, 1100);
   };
 
   const handleSelectBoss = (index: number) => {
@@ -667,7 +698,11 @@ export const Battle: React.FC = () => {
         isWarning={isWarning}
         evadeFlash={evadeFlash}
         isUltimate={phase === 'ultimate'}
+        ultReady={ultEnergy >= 100}
         isKo={phase === 'ko'}
+        bossHpPct={bossHpPct}
+        hitPulse={bossHitPulse}
+        cameraPunch={cameraPunch}
       />
 
       {/* 60ms White/Elemental Impact Flash */}
@@ -855,7 +890,7 @@ export const Battle: React.FC = () => {
         </AnimatePresence>
 
         {/* Boss Sprite Zone */}
-        <div className="relative flex-1 min-h-0 flex items-center justify-center">
+        <div className="relative flex-1 min-h-0 flex items-start justify-center pt-3">
           {isWarning && (
             <motion.div
               initial={{ scale: 0.85, opacity: 0.4 }}
@@ -881,16 +916,16 @@ export const Battle: React.FC = () => {
           />
         </div>
 
-        {/* Heroine Sprite Zone (Scaled Up 280px/310px behind slim dock) */}
-        <div className="relative flex items-end justify-center -mb-3">
+        {/* Heroine Sprite Zone (Anchored flush to bottom behind nav bar) */}
+        <div className="relative flex items-end justify-center -mb-4">
           {/* Elemental Aura */}
           <div
-            className="pointer-events-none absolute bottom-2 w-52 h-24 rounded-full blur-2xl opacity-45"
+            className="pointer-events-none absolute bottom-10 w-52 h-24 rounded-full blur-2xl opacity-45"
             style={{ backgroundColor: charElem.color }}
           />
 
-          {/* Slim Equipped WeaponArt Chip (Left Outer Edge) */}
-          <div className="absolute left-0 bottom-5 z-20 flex flex-col items-start gap-1">
+          {/* Slim Equipped WeaponArt Chip (Left Outer Edge, above raised HP strip) */}
+          <div className="absolute left-0 bottom-[118px] z-20 flex flex-col items-start gap-1">
             <div
               className={`glass-pill rounded-xl px-1.5 py-1 flex items-center gap-1.5 border ${
                 stats.isSync ? 'border-sky-400 shadow-[0_0_14px_rgba(14,165,233,0.35)]' : 'border-white/90'
@@ -924,7 +959,7 @@ export const Battle: React.FC = () => {
             )}
           </div>
 
-          {/* Matrix Evade Afterimage Ghosts */}
+          {/* Matrix Evade Directional Afterimage Ghosts */}
           <AnimatePresence>
             {evadeGhosts && (
               <>
@@ -932,29 +967,58 @@ export const Battle: React.FC = () => {
                   src={skin.image}
                   alt=""
                   aria-hidden="true"
-                  initial={{ opacity: 0.55, x: 0, scale: 1 }}
-                  animate={{ opacity: 0, x: -34, scale: 0.96 }}
+                  initial={{ opacity: 0.65, x: 0, scale: 1 }}
+                  animate={{ opacity: 0, x: dodgeDirRef.current * 44, scale: 0.96 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.34, ease: 'easeOut' }}
-                  className="pointer-events-none absolute bottom-0 h-[280px] sm:h-[310px] w-auto object-contain z-0"
-                  style={{ filter: 'hue-rotate(175deg) saturate(1.8) brightness(1.25) blur(1px)' }}
+                  transition={{ duration: 0.3, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-0 h-[340px] sm:h-[370px] w-auto object-contain z-0"
+                  style={{ filter: 'hue-rotate(175deg) saturate(1.8) brightness(1.3) blur(1px)' }}
                 />
                 <motion.img
                   src={skin.image}
                   alt=""
                   aria-hidden="true"
-                  initial={{ opacity: 0.4, x: 0, scale: 1 }}
-                  animate={{ opacity: 0, x: 30, scale: 0.96 }}
+                  initial={{ opacity: 0.45, x: 0, scale: 1 }}
+                  animate={{ opacity: 0, x: dodgeDirRef.current * 82, scale: 0.94 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.38, ease: 'easeOut' }}
-                  className="pointer-events-none absolute bottom-0 h-[280px] sm:h-[310px] w-auto object-contain z-0"
-                  style={{ filter: 'hue-rotate(175deg) saturate(1.8) brightness(1.25) blur(1.5px)' }}
+                  transition={{ duration: 0.36, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-0 h-[340px] sm:h-[370px] w-auto object-contain z-0"
+                  style={{ filter: 'hue-rotate(195deg) saturate(2) brightness(1.35) blur(1.5px)' }}
                 />
               </>
             )}
           </AnimatePresence>
 
-          {/* Heroine Portrait (Tapping triggers Evade!) */}
+          {/* Skill Body Aura Pillar & Expanding Ring */}
+          <AnimatePresence>
+            {heroAction === 'skill' && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.7 }}
+                  animate={{ opacity: [0.35, 0.95, 0], scale: [0.85, 1.35, 1.55] }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.38, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-2 w-60 h-72 rounded-full blur-2xl z-0"
+                  style={{
+                    background: `radial-gradient(circle, #FFFFFF 0%, ${weaponElem.color} 45%, transparent 74%)`,
+                  }}
+                />
+                <motion.div
+                  initial={{ opacity: 0.95, scale: 0.55 }}
+                  animate={{ opacity: 0, scale: 1.7 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.36, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-16 w-48 h-48 rounded-full border-2 z-0"
+                  style={{
+                    borderColor: weaponElem.color,
+                    boxShadow: `0 0 28px ${weaponElem.color}`,
+                  }}
+                />
+              </>
+            )}
+          </AnimatePresence>
+
+          {/* Heroine Portrait (Tapping triggers Side-Dash Evade!) */}
           <motion.button
             type="button"
             onClick={handleEvade}
@@ -967,21 +1031,56 @@ export const Battle: React.FC = () => {
                     scale: 0.95,
                     filter: 'saturate(1.08)',
                   }
-                : heroLunge
-                ? { y: -18, scale: 1.04, rotate: -2 }
+                : heroAction === 'skill'
+                ? {
+                    y: -86,
+                    scale: 1.16,
+                    rotate: 2,
+                    filter: `brightness(1.25) saturate(1.35) drop-shadow(0 0 24px ${weaponElem.color}) drop-shadow(0 0 10px #FFFFFF)`,
+                  }
+                : heroAction === 'attack'
+                ? {
+                    y: -62,
+                    scale: 1.12,
+                    rotate: -3,
+                    filter: `brightness(1.12) drop-shadow(0 12px 24px ${charElem.badgeBg})`,
+                  }
+                : heroAction === 'dodge-left'
+                ? {
+                    x: -74,
+                    rotate: -11,
+                    skewX: 6,
+                    scale: 0.96,
+                    opacity: 0.88,
+                  }
+                : heroAction === 'dodge-right'
+                ? {
+                    x: 74,
+                    rotate: 11,
+                    skewX: -6,
+                    scale: 0.96,
+                    opacity: 0.88,
+                  }
                 : playerHitFlash
                 ? { x: [-8, 6, -3, 0], rotate: [-3, 2, 0] }
-                : evadeFlash
-                ? { x: [0, -18, 0], opacity: [1, 0.72, 1] }
-                : { x: 0, y: 0, rotate: 0, scale: 1 }
+                : { x: 0, y: 0, rotate: 0, skewX: 0, scale: 1, opacity: 1, filter: 'none' }
             }
             transition={{
-              duration: phase === 'ko' ? 0.65 : heroLunge ? 0.14 : 0.24,
-              type: heroLunge ? 'spring' : 'tween',
-              stiffness: 420,
-              damping: 20,
+              duration:
+                phase === 'ko'
+                  ? 0.65
+                  : heroAction === 'attack'
+                  ? 0.16
+                  : heroAction === 'skill'
+                  ? 0.22
+                  : heroAction === 'dodge-left' || heroAction === 'dodge-right'
+                  ? 0.18
+                  : 0.24,
+              type: heroAction !== 'idle' && phase !== 'ko' ? 'spring' : 'tween',
+              stiffness: 460,
+              damping: 22,
             }}
-            className="relative z-10 cursor-pointer focus:outline-none bg-transparent border-0 p-0"
+            className="relative z-10 cursor-pointer focus:outline-none bg-transparent border-0 p-0 will-change-transform"
           >
             {phase === 'ko' && (
               <div
@@ -1005,7 +1104,7 @@ export const Battle: React.FC = () => {
                   ? { duration: 1.9, repeat: Infinity, ease: 'easeInOut' }
                   : { duration: 0.2 }
               }
-              className={`h-[280px] sm:h-[310px] w-auto object-contain drop-shadow-[0_12px_22px_rgba(15,23,42,0.16)] ${
+              className={`h-[340px] sm:h-[370px] w-auto object-contain drop-shadow-[0_12px_22px_rgba(15,23,42,0.16)] ${
                 phase === 'ko' ? '' : 'animate-breathe'
               }`}
             />
@@ -1020,31 +1119,6 @@ export const Battle: React.FC = () => {
               />
             )}
           </motion.button>
-
-          {/* Slim Floating EVADE Pill (Right Outer Edge) */}
-          <div className="absolute right-0 bottom-5 z-20">
-            <button
-              type="button"
-              onClick={handleEvade}
-              disabled={phase !== 'fighting' || evadeCdMs > 0}
-              className={`relative overflow-hidden px-3 py-1.5 rounded-full font-display font-extrabold text-[10px] tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
-                isWarning && evadeCdMs === 0
-                  ? 'bg-sky-500 text-white shadow-[0_0_20px_rgba(14,165,233,0.65)] ring-2 ring-white animate-bounce'
-                  : evadeCdMs > 0
-                  ? 'glass-pill text-slate-400 cursor-not-allowed'
-                  : 'glass-pill text-slate-800 hover:border-sky-400 active:scale-95'
-              }`}
-            >
-              <Wind className="w-3 h-3" />
-              <span>{evadeCdMs > 0 ? `${(evadeCdMs / 1000).toFixed(1)}s` : 'EVADE'}</span>
-              {evadeCdMs > 0 && (
-                <div
-                  className="absolute inset-y-0 left-0 bg-slate-900/10 pointer-events-none"
-                  style={{ width: `${(evadeCdMs / EVADE_CD_MS) * 100}%` }}
-                />
-              )}
-            </button>
-          </div>
         </div>
 
         {/* Element-Specific Multi-Layered VFX & Boss Attack VFX Layer */}
@@ -1280,56 +1354,68 @@ export const Battle: React.FC = () => {
         </div>
       </div>
 
-      {/* BOTTOM HUD: Slim Single-Row Player HP Strip + 40px 3-Button Pill Dock */}
-      <div className="relative z-20 px-3 pb-[72px] flex flex-col gap-1.5">
-        {/* Compact Single-Row Player HP Strip */}
-        <div className="glass-panel rounded-xl py-1 px-2.5 flex items-center gap-2">
-          <span className="font-display font-bold text-[11px] text-slate-900 shrink-0">
-            {char.name}
-          </span>
-          <div className="h-2 flex-1 rounded-full bg-slate-200/90 overflow-hidden border border-white/80">
+      {/* BOTTOM HUD: Left Player HP Strip + Right Action-RPG Thumb Cluster */}
+      <div className="absolute inset-x-0 bottom-0 z-20 px-3 pb-[60px] flex items-end justify-between gap-2 pointer-events-none">
+        {/* Bottom-Left: Compact Player HP Strip */}
+        <div className="pointer-events-auto flex-1 max-w-[196px] glass-panel rounded-2xl py-1.5 px-2.5 flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="font-display font-bold text-[11px] text-slate-900 truncate">
+              {char.name}
+            </span>
+            <span className="font-mono-num text-[10px] font-bold text-slate-700 shrink-0">
+              {playerHp.toLocaleString()}/{stats.maxHp.toLocaleString()}
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-slate-200/90 overflow-hidden border border-white/80">
             <div
               className={`h-full bg-gradient-to-r transition-all duration-150 ${playerBarColor}`}
               style={{ width: `${playerHpPct}%` }}
             />
           </div>
-          <span className="font-mono-num text-[10px] font-bold text-slate-800 shrink-0">
-            {playerHp.toLocaleString()}/{stats.maxHp.toLocaleString()}
-          </span>
         </div>
 
-        {/* Compact 40px-Tall Horizontal Pill 3-Button Action Dock */}
-        <div className="grid grid-cols-3 gap-1.5">
-          {/* BASIC */}
+        {/* Bottom-Right: Action-RPG Thumb Cluster (3 equal 46px buttons arced around 70px ATTACK) */}
+        <div className="pointer-events-auto relative w-[154px] h-[126px] shrink-0">
+          {/* EVADE (46px circle, bottom-left of ATTACK) */}
           <button
             type="button"
-            onClick={handleBasicAttack}
-            disabled={phase !== 'fighting' || gcdMs > 0}
-            className="relative overflow-hidden glass-panel-strong rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform disabled:opacity-70"
+            aria-label="Evade"
+            onClick={handleEvade}
+            disabled={phase !== 'fighting' || evadeCdMs > 0}
+            className={`absolute bottom-0 right-[78px] w-[46px] h-[46px] rounded-full overflow-hidden flex flex-col items-center justify-center transition-all cursor-pointer active:scale-90 ${
+              isWarning && evadeCdMs === 0
+                ? 'bg-sky-500 text-white shadow-[0_0_20px_rgba(14,165,233,0.7)] ring-2 ring-white animate-bounce'
+                : evadeCdMs > 0
+                ? 'glass-panel text-slate-400 cursor-not-allowed'
+                : 'glass-panel-strong text-slate-800 hover:border-sky-400'
+            }`}
           >
-            <Swords className="w-3.5 h-3.5 text-slate-800 shrink-0" />
-            <span className="font-display font-extrabold text-[11px] tracking-wider text-slate-900">
-              BASIC
+            <Wind className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-display font-extrabold text-[8px] tracking-wider uppercase leading-none mt-0.5">
+              {evadeCdMs > 0 ? `${(evadeCdMs / 1000).toFixed(1)}s` : 'EVADE'}
             </span>
-            {gcdMs > 0 && (
+            {evadeCdMs > 0 && (
               <div
-                className="absolute inset-0 bg-slate-900/15 pointer-events-none"
-                style={{ transform: `scaleX(${gcdMs / BASIC_GCD_MS})`, transformOrigin: 'left' }}
+                className="absolute inset-x-0 bottom-0 bg-slate-900/15 pointer-events-none"
+                style={{ height: `${(evadeCdMs / EVADE_CD_MS) * 100}%` }}
               />
             )}
           </button>
 
-          {/* SKILL */}
+          {/* SKILL (46px circle, diagonal top-left of ATTACK) */}
           <button
             type="button"
+            aria-label="Weapon Skill"
             onClick={handleSkill}
             disabled={phase !== 'fighting' || skillCdMs > 0}
-            className={`relative overflow-hidden glass-panel-strong rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform ${
-              isWarning && skillCdMs === 0 ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : ''
+            className={`absolute bottom-[54px] right-[62px] w-[46px] h-[46px] rounded-full overflow-hidden glass-panel-strong flex flex-col items-center justify-center transition-all cursor-pointer active:scale-90 ${
+              isWarning && skillCdMs === 0
+                ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.45)]'
+                : ''
             } disabled:opacity-75`}
           >
             <Flame className="w-3.5 h-3.5 shrink-0" style={{ color: weaponElem.color }} />
-            <span className="font-display font-extrabold text-[11px] tracking-wider text-slate-900">
+            <span className="font-display font-extrabold text-[8px] tracking-wider uppercase text-slate-900 leading-none mt-0.5">
               {skillCdMs > 0
                 ? `${(skillCdMs / 1000).toFixed(1)}s`
                 : isWarning
@@ -1338,31 +1424,76 @@ export const Battle: React.FC = () => {
             </span>
             {skillCdMs > 0 && (
               <div
-                className="absolute inset-0 bg-slate-900/20 pointer-events-none"
-                style={{ width: `${(skillCdMs / SKILL_CD_MS) * 100}%` }}
+                className="absolute inset-x-0 bottom-0 bg-slate-900/20 pointer-events-none"
+                style={{ height: `${(skillCdMs / SKILL_CD_MS) * 100}%` }}
               />
             )}
           </button>
 
-          {/* ULTIMATE */}
+          {/* ULT (46px circle, directly above ATTACK with circular SVG charge ring) */}
           <button
             type="button"
+            aria-label="Ultimate Burst"
             onClick={handleUltimate}
             disabled={phase !== 'fighting' || ultEnergy < 100}
-            className={`relative overflow-hidden rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+            className={`absolute bottom-[78px] right-[6px] w-[46px] h-[46px] rounded-full overflow-hidden flex flex-col items-center justify-center transition-all cursor-pointer active:scale-90 ${
               ultEnergy >= 100
-                ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-[0_0_20px_rgba(14,165,233,0.55)] ring-2 ring-white'
-                : 'glass-panel text-slate-500 cursor-not-allowed'
+                ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white shadow-[0_0_22px_rgba(14,165,233,0.65)] ring-2 ring-white animate-pulse'
+                : 'glass-panel text-slate-600 cursor-not-allowed'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span className="font-display font-extrabold text-[11px] tracking-wider">
-              {ultEnergy >= 100 ? 'ULT!' : `ULT ${ultEnergy}%`}
-            </span>
             {ultEnergy < 100 && (
+              <svg
+                viewBox="0 0 46 46"
+                className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+              >
+                <circle
+                  cx="23"
+                  cy="23"
+                  r="20.5"
+                  fill="none"
+                  stroke="rgba(148,163,184,0.28)"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx="23"
+                  cy="23"
+                  r="20.5"
+                  fill="none"
+                  stroke={charElem.color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 20.5}
+                  strokeDashoffset={2 * Math.PI * 20.5 * (1 - ultEnergy / 100)}
+                />
+              </svg>
+            )}
+            <Sparkles className="relative z-10 w-3.5 h-3.5 shrink-0" />
+            <span className="relative z-10 font-display font-extrabold text-[8px] tracking-wider uppercase leading-none mt-0.5">
+              {ultEnergy >= 100 ? 'ULT!' : `${ultEnergy}%`}
+            </span>
+          </button>
+
+          {/* ATTACK (Large 70px primary circle anchored bottom-right) */}
+          <button
+            type="button"
+            aria-label="Basic Attack"
+            onClick={handleBasicAttack}
+            disabled={phase !== 'fighting' || gcdMs > 0}
+            className="absolute bottom-0 right-0 w-[70px] h-[70px] rounded-full overflow-hidden glass-panel-strong border-2 flex flex-col items-center justify-center cursor-pointer active:scale-90 transition-transform disabled:opacity-75 shadow-[0_6px_24px_rgba(15,23,42,0.18)]"
+            style={{
+              borderColor: charElem.border,
+              boxShadow: `0 6px 24px ${charElem.badgeBg}`,
+            }}
+          >
+            <Swords className="w-6 h-6 text-slate-900 shrink-0" />
+            <span className="font-display font-black text-[10px] tracking-widest text-slate-900 leading-none mt-1">
+              ATK
+            </span>
+            {gcdMs > 0 && (
               <div
-                className="absolute bottom-0 left-0 h-1 bg-sky-400/80 transition-all duration-150"
-                style={{ width: `${ultEnergy}%` }}
+                className="absolute inset-x-0 bottom-0 bg-slate-900/15 pointer-events-none"
+                style={{ height: `${(gcdMs / BASIC_GCD_MS) * 100}%` }}
               />
             )}
           </button>
@@ -1380,34 +1511,45 @@ export const Battle: React.FC = () => {
           >
             {ultStep === 'cutin' ? (
               <>
-                <div
-                  className="absolute inset-0 opacity-35"
+                <motion.div
+                  initial={{ opacity: 0.95 }}
+                  animate={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="pointer-events-none absolute inset-0 bg-white z-20"
+                />
+                <motion.div
+                  animate={{ backgroundPosition: ['0% 0%', '40px 40px'] }}
+                  transition={{ duration: 0.35, repeat: Infinity, ease: 'linear' }}
+                  className="absolute inset-0 opacity-45"
                   style={{
-                    backgroundImage:
-                      'repeating-linear-gradient(-16deg, transparent, transparent 14px, rgba(56,189,248,0.45) 15px, transparent 17px)',
+                    backgroundImage: `repeating-linear-gradient(-16deg, transparent, transparent 14px, ${charElem.badgeBg} 15px, transparent 17px)`,
                   }}
                 />
                 <motion.div
                   initial={{ x: '-100%', skewX: -12 }}
                   animate={{ x: '0%', skewX: -12 }}
-                  transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative w-[115%] h-[230px] overflow-hidden border-y-2 border-sky-300 shadow-[0_0_45px_rgba(14,165,233,0.7)]"
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative w-[115%] h-[240px] overflow-hidden border-y-2 border-white"
                   style={{
-                    background: `linear-gradient(110deg, #0F172A 0%, ${char.accentColor}44 55%, #0F172A 100%)`,
+                    background: `linear-gradient(110deg, #090D16 0%, ${char.accentColor}55 55%, #090D16 100%)`,
+                    boxShadow: `0 0 55px ${charElem.color}`,
                   }}
                 >
                   <motion.img
                     src={skin.image}
                     alt={char.name}
-                    initial={{ scale: 1.9, x: 30 }}
-                    animate={{ scale: 2.25, x: 0 }}
-                    transition={{ duration: 1.1, ease: 'easeOut' }}
+                    initial={{ scale: 1.85, x: 36 }}
+                    animate={{ scale: 2.3, x: 0 }}
+                    transition={{ duration: 1.05, ease: 'easeOut' }}
                     className="w-full h-full object-cover"
                     style={{ objectPosition: `50% ${char.portraitFocusY}` }}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-transparent to-slate-950/75" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-transparent to-slate-950/80" />
                   <div className="absolute bottom-4 left-8 right-8 flex flex-col">
-                    <span className="text-[10px] font-extrabold tracking-[0.28em] text-sky-300 uppercase">
+                    <span
+                      className="text-[10px] font-extrabold tracking-[0.28em] uppercase"
+                      style={{ color: charElem.color }}
+                    >
                       {char.codename} // ULTIMATE
                     </span>
                     <span className="font-display font-black text-2xl text-white tracking-tight drop-shadow-md">
@@ -1419,16 +1561,86 @@ export const Battle: React.FC = () => {
                   </div>
                 </motion.div>
               </>
+            ) : ultStep === 'beam' ? (
+              <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+                {/* Full-screen Vertical Elemental Plasma Beam */}
+                <motion.div
+                  initial={{ scaleY: 0.1, scaleX: 0.4, opacity: 0.4 }}
+                  animate={{ scaleY: 1, scaleX: [1.3, 0.95, 1.15], opacity: 1 }}
+                  transition={{ duration: 0.4, ease: 'easeOut' }}
+                  className="absolute inset-y-0 w-36 rounded-full blur-md"
+                  style={{
+                    background: `linear-gradient(90deg, transparent 0%, ${charElem.color} 25%, #FFFFFF 50%, ${charElem.color} 75%, transparent 100%)`,
+                    boxShadow: `0 0 80px ${charElem.color}`,
+                  }}
+                />
+                <motion.div
+                  initial={{ scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="absolute inset-y-0 w-10 bg-white shadow-[0_0_40px_#FFFFFF]"
+                />
+                {[0, 1, 2].map((ringIdx) => (
+                  <motion.div
+                    key={ringIdx}
+                    initial={{ y: 260, scale: 0.5, opacity: 0.95 }}
+                    animate={{ y: -280, scale: 1.4, opacity: 0 }}
+                    transition={{ duration: 0.42, delay: ringIdx * 0.1, ease: 'easeOut' }}
+                    className="absolute w-48 h-16 rounded-full border-2 border-white"
+                    style={{ boxShadow: `0 0 24px ${charElem.color}` }}
+                  />
+                ))}
+              </div>
             ) : (
-              <motion.div
-                initial={{ scale: 0.6, opacity: 0.2 }}
-                animate={{ scale: 1.3, opacity: [0.95, 0.4, 0] }}
-                transition={{ duration: 0.75 }}
-                className="w-80 h-80 rounded-full"
-                style={{
-                  background: `radial-gradient(circle, #ffffff 0%, ${charElem.color} 45%, transparent 72%)`,
-                }}
-              />
+              <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+                {/* Blinding 100ms Whiteout Flash */}
+                <motion.div
+                  initial={{ opacity: 0.95 }}
+                  animate={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute inset-0 bg-white z-20"
+                />
+                {/* Radial Detonation Core */}
+                <motion.div
+                  initial={{ scale: 0.3, opacity: 1 }}
+                  animate={{ scale: 2.1, opacity: [1, 0.75, 0] }}
+                  transition={{ duration: 0.68, ease: 'easeOut' }}
+                  className="w-80 h-80 rounded-full"
+                  style={{
+                    background: `radial-gradient(circle, #FFFFFF 0%, ${charElem.color} 42%, transparent 74%)`,
+                  }}
+                />
+                {/* Double Expanding Shockwave Rings */}
+                <motion.div
+                  initial={{ scale: 0.25, opacity: 1 }}
+                  animate={{ scale: 2.4, opacity: 0 }}
+                  transition={{ duration: 0.55, ease: 'easeOut' }}
+                  className="absolute w-64 h-64 rounded-full border-4 border-white"
+                  style={{ boxShadow: `0 0 40px ${charElem.color}` }}
+                />
+                <motion.div
+                  initial={{ scale: 0.2, opacity: 0.9 }}
+                  animate={{ scale: 2.0, opacity: 0 }}
+                  transition={{ duration: 0.65, delay: 0.08, ease: 'easeOut' }}
+                  className="absolute w-64 h-64 rounded-full border-2"
+                  style={{ borderColor: charElem.color }}
+                />
+                {/* 12 Radiating Energy Flare Spikes */}
+                {Array.from({ length: 12 }, (_, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={{ scaleY: 0.2, opacity: 1 }}
+                    animate={{ scaleY: 2.2, opacity: 0 }}
+                    transition={{ duration: 0.55, ease: 'easeOut' }}
+                    className="absolute w-1.5 h-36 origin-bottom rounded-full"
+                    style={{
+                      bottom: '50%',
+                      transform: `rotate(${idx * 30}deg)`,
+                      background: `linear-gradient(180deg, transparent, ${charElem.color}, #FFFFFF)`,
+                    }}
+                  />
+                ))}
+              </div>
             )}
           </motion.div>
         )}

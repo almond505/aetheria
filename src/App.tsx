@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gem, HeartHandshake, Plus, Sparkles, Swords, Volume2, VolumeX } from 'lucide-react';
+import { Gem, HeartHandshake, Plus, Settings, Sparkles, Swords, Volume2, VolumeX } from 'lucide-react';
 import Battle from './components/Battle';
 import FreeShopModal from './components/FreeShopModal';
 import Lounge from './components/Lounge';
 import Recruit from './components/Recruit';
+import SettingsModal from './components/SettingsModal';
 import { TabId, useGameStore } from './store/gameStore';
 import { sfx } from './utils/sfx';
 
@@ -24,6 +25,7 @@ export function App() {
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const setShopOpen = useGameStore((s) => s.setShopOpen);
   const toggleMute = useGameStore((s) => s.toggleMute);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     sfx.setMuted(soundMuted);
@@ -69,8 +71,20 @@ export function App() {
                 </div>
               </div>
 
-              {/* Right: Mute Toggle + Frosted Gem Pill */}
+              {/* Right: Settings + Mute Toggle + Frosted Gem Pill */}
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Open Settings and Save Data"
+                  onClick={() => {
+                    sfx.playTap();
+                    setSettingsOpen(true);
+                  }}
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                >
+                  <Settings className="w-3.5 h-3.5 text-slate-700" />
+                </button>
+
                 <button
                   type="button"
                   aria-label={soundMuted ? 'Unmute audio' : 'Mute audio'}
@@ -135,9 +149,9 @@ export function App() {
               exit={{ opacity: 0, y: 16 }}
               transition={{ duration: 0.2 }}
               aria-label="Primary navigation"
-              className="pointer-events-none absolute inset-x-0 bottom-3 z-40 px-4 flex justify-center"
+              className="pointer-events-none absolute inset-x-0 bottom-2 z-40 px-3 flex justify-center"
             >
-              <div className="pointer-events-auto w-full max-w-[360px] glass-panel-strong rounded-2xl p-1.5 grid grid-cols-3 gap-1">
+              <div className="pointer-events-auto w-full max-w-[310px] glass-panel-strong rounded-full p-1 grid grid-cols-3 gap-1">
                 {NAV_TABS.map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -149,7 +163,7 @@ export function App() {
                         sfx.playTap();
                         setActiveTab(tab.id);
                       }}
-                      className={`relative rounded-xl py-2 flex flex-col items-center justify-center gap-0.5 transition active:scale-95 ${
+                      className={`relative rounded-full py-2 px-2 flex items-center justify-center gap-1.5 transition active:scale-95 ${
                         active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -157,15 +171,15 @@ export function App() {
                         <motion.span
                           layoutId="active-dock-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-xl bg-slate-900 shadow-[0_4px_14px_rgba(15,23,42,0.28)]"
+                          className="absolute inset-0 rounded-full bg-slate-900 shadow-[0_3px_10px_rgba(15,23,42,0.26)]"
                         />
                       )}
                       <Icon
-                        className={`relative z-10 w-4 h-4 ${
+                        className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
                           active ? 'text-sky-400' : 'text-slate-500'
                         }`}
                       />
-                      <span className="relative z-10 text-[9px] font-extrabold tracking-[0.14em]">
+                      <span className="relative z-10 text-[10px] font-extrabold tracking-wider">
                         {tab.label}
                       </span>
                     </button>
@@ -178,6 +192,9 @@ export function App() {
 
         {/* Free Gem Supply Modal */}
         <FreeShopModal />
+
+        {/* Settings & Save Data Modal */}
+        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ClipboardPaste, Download, Gem, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { Gem, Sparkles, X } from 'lucide-react';
 import { SHOP_PACKS, ShopPackDef } from '../data/roster';
 import { useGameStore } from '../store/gameStore';
 import { sfx } from '../utils/sfx';
@@ -28,76 +28,10 @@ export const FreeShopModal: React.FC = () => {
   const shopOpen = useGameStore((s) => s.shopOpen);
   const setShopOpen = useGameStore((s) => s.setShopOpen);
   const claimFreeGems = useGameStore((s) => s.claimFreeGems);
-  const exportSaveData = useGameStore((s) => s.exportSaveData);
-  const importSaveData = useGameStore((s) => s.importSaveData);
-  const resetSave = useGameStore((s) => s.resetSave);
   const gems = useGameStore((s) => s.gems);
 
   const [bursts, setBursts] = useState<BurstParticle[]>([]);
   const [toasts, setToasts] = useState<FloatingToast[]>([]);
-
-  // Save Data footer states
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasteValue, setPasteValue] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [saveFeedback, setSaveFeedback] = useState<{ text: string; ok: boolean } | null>(null);
-
-  const showFeedback = (text: string, ok = true) => {
-    setSaveFeedback({ text, ok });
-    window.setTimeout(() => {
-      setSaveFeedback((curr) => (curr?.text === text ? null : curr));
-    }, 2800);
-  };
-
-  const handleExport = async () => {
-    sfx.playTap();
-    const json = exportSaveData();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'aetheria-save.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    try {
-      await navigator.clipboard.writeText(json);
-    } catch {
-      // Clipboard may be unavailable in non-HTTPS or headless contexts
-    }
-    showFeedback('Exported!', true);
-  };
-
-  const handleImportRaw = (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      showFeedback('Paste JSON first.', false);
-      return;
-    }
-    const res = importSaveData(trimmed);
-    if (res.ok) {
-      sfx.playGemClaim();
-      setPasteOpen(false);
-      setPasteValue('');
-      showFeedback('Save imported!', true);
-    } else {
-      showFeedback(res.error ?? 'Invalid save JSON.', false);
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      handleImportRaw(String(reader.result ?? ''));
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
 
   const handleClaim = (pack: ShopPackDef, e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -299,139 +233,6 @@ export const FreeShopModal: React.FC = () => {
                   </motion.div>
                 ))}
               </div>
-            </div>
-
-            {/* SAVE DATA Footer */}
-            <div className="mt-3 pt-2.5 border-t border-slate-200/80">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-extrabold tracking-[0.18em] uppercase text-slate-500">
-                  SAVE DATA
-                </span>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleExport}
-                    className="glass-pill rounded-full px-2.5 py-1 flex items-center gap-1 text-[10px] font-extrabold text-slate-700 hover:text-slate-950 active:scale-95 transition"
-                  >
-                    <Download className="w-3 h-3 text-sky-600" />
-                    <span>EXPORT</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sfx.playTap();
-                      fileInputRef.current?.click();
-                    }}
-                    className="glass-pill rounded-full px-2.5 py-1 flex items-center gap-1 text-[10px] font-extrabold text-slate-700 hover:text-slate-950 active:scale-95 transition"
-                  >
-                    <Upload className="w-3 h-3 text-sky-600" />
-                    <span>IMPORT</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-label="Toggle paste JSON"
-                    onClick={() => {
-                      sfx.playTap();
-                      setPasteOpen((v) => !v);
-                    }}
-                    className={`glass-pill rounded-full p-1 text-slate-600 hover:text-slate-950 active:scale-95 transition ${
-                      pasteOpen ? 'ring-1 ring-sky-400 text-sky-600' : ''
-                    }`}
-                  >
-                    <ClipboardPaste className="w-3 h-3" />
-                  </button>
-
-                  {!confirmReset ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sfx.playTap();
-                        setConfirmReset(true);
-                      }}
-                      className="glass-pill rounded-full px-2.5 py-1 flex items-center gap-1 text-[10px] font-extrabold text-rose-600 hover:bg-rose-50 active:scale-95 transition"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>RESET</span>
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sfx.playTap();
-                          resetSave();
-                          setConfirmReset(false);
-                          showFeedback('Save reset.', true);
-                        }}
-                        className="rounded-full px-2 py-1 bg-rose-500 text-white text-[10px] font-extrabold hover:bg-rose-600 active:scale-95 transition"
-                      >
-                        Confirm Reset
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sfx.playTap();
-                          setConfirmReset(false);
-                        }}
-                        className="glass-pill rounded-full px-2 py-1 text-[10px] font-bold text-slate-600 hover:text-slate-900"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
-              {/* Inline Paste JSON Box */}
-              <AnimatePresence>
-                {pasteOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="mt-2 flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={pasteValue}
-                        onChange={(e) => setPasteValue(e.target.value)}
-                        placeholder="Paste exported save JSON..."
-                        className="flex-1 min-w-0 rounded-xl bg-white/85 border border-slate-200 px-2.5 py-1.5 text-[11px] font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleImportRaw(pasteValue)}
-                        className="rounded-xl bg-slate-900 text-white px-3 py-1.5 text-[10px] font-extrabold hover:bg-slate-800 shrink-0"
-                      >
-                        Apply
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Inline Feedback */}
-              {saveFeedback && (
-                <div
-                  className={`mt-1.5 text-[10px] font-bold text-right ${
-                    saveFeedback.ok ? 'text-emerald-600' : 'text-rose-600'
-                  }`}
-                >
-                  {saveFeedback.text}
-                </div>
-              )}
             </div>
           </motion.div>
         </motion.div>
