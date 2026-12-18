@@ -320,7 +320,7 @@ export const Recruit: React.FC = () => {
   const currentSpotlight = spotlightQueue[spotlightIdx];
 
   return (
-    <div className="relative w-full h-full flex flex-col overflow-hidden bg-gradient-to-b from-sky-50/90 via-slate-50 to-sky-100/80 bg-tech-grid">
+    <div className="relative w-full h-full flex flex-col overflow-hidden bg-gradient-to-b from-sky-50/90 via-slate-50 to-sky-100/80 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 bg-tech-grid">
       {/* Ambient sky-cyan & soft pearl glow */}
       <div
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[260px] rounded-full opacity-60 blur-3xl"
@@ -343,19 +343,19 @@ export const Recruit: React.FC = () => {
                 className={`relative flex-1 py-2 text-[11px] font-display font-bold tracking-[0.12em] rounded-xl transition-colors ${
                   active
                     ? 'text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 {active && (
                   <motion.div
                     layoutId="recruit-banner-pill"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-slate-900 shadow-sm"
+                    className="absolute inset-0 rounded-xl bg-slate-900 dark:bg-sky-500 shadow-sm"
                   />
                 )}
                 <span className="relative z-10 flex items-center justify-center gap-1.5">
                   {active && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 dark:bg-white" />
                   )}
                   {tab.label}
                 </span>
@@ -371,34 +371,13 @@ export const Recruit: React.FC = () => {
           {/* Top Row: Rarity Rate Pills */}
           <div className="relative z-20 flex items-center justify-between px-3.5 pt-3">
             <div className="flex items-center gap-1.5">
-              <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border"
-                style={{
-                  color: '#B45309',
-                  backgroundColor: 'rgba(245, 158, 11, 0.14)',
-                  borderColor: 'rgba(245, 158, 11, 0.42)',
-                }}
-              >
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/40">
                 SSR 5★ 7%
               </span>
-              <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border"
-                style={{
-                  color: '#6D28D9',
-                  backgroundColor: 'rgba(139, 92, 246, 0.12)',
-                  borderColor: 'rgba(139, 92, 246, 0.38)',
-                }}
-              >
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border text-violet-700 dark:text-violet-300 bg-violet-500/15 border-violet-500/40">
                 SR 4★ 18%
               </span>
-              <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border"
-                style={{
-                  color: '#0E7490',
-                  backgroundColor: 'rgba(6, 182, 212, 0.12)',
-                  borderColor: 'rgba(6, 182, 212, 0.38)',
-                }}
-              >
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono-num font-bold backdrop-blur-md border text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 border-cyan-500/40">
                 R 3★ 75%
               </span>
             </div>
@@ -461,7 +440,7 @@ export const Recruit: React.FC = () => {
                   type="button"
                   aria-label="Previous featured item"
                   onClick={() => handleCycle(-1)}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
                 >
                   <ChevronLeft size={17} />
                 </button>
@@ -469,7 +448,7 @@ export const Recruit: React.FC = () => {
                   type="button"
                   aria-label="Next featured item"
                   onClick={() => handleCycle(1)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
                 >
                   <ChevronRight size={17} />
                 </button>
@@ -478,7 +457,7 @@ export const Recruit: React.FC = () => {
           </div>
 
           {/* Bottom Showcase Info & Pity Bar */}
-          <div className="relative z-20 px-3.5 pb-3 pt-2 bg-gradient-to-t from-white/95 via-white/85 to-white/10 backdrop-blur-md border-t border-white/70">
+          <div className="relative z-20 px-3.5 pb-3 pt-2 bg-gradient-to-t from-white/95 via-white/85 to-white/10 dark:from-slate-950/95 dark:via-slate-900/90 dark:to-slate-900/35 backdrop-blur-md border-t border-white/70 dark:border-slate-700/60">
             {currentFeatured && (
               <div className="flex items-end justify-between gap-2 mb-2">
                 <div className="min-w-0">
@@ -528,7 +507,7 @@ export const Recruit: React.FC = () => {
                         className={`h-1.5 rounded-full transition-all ${
                           idx === safeIndex
                             ? 'w-5 bg-sky-500'
-                            : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                            : 'w-1.5 bg-slate-300 hover:bg-slate-400 dark:bg-slate-600 dark:hover:bg-slate-500'
                         }`}
                       />
                     ))}
@@ -538,13 +517,13 @@ export const Recruit: React.FC = () => {
             )}
 
             {/* Live Pity Counter Bar */}
-            <div className="rounded-xl bg-slate-900/[0.04] border border-slate-900/10 px-2.5 py-1.5">
+            <div className="rounded-xl bg-slate-900/[0.04] dark:bg-slate-800/75 border border-slate-900/10 dark:border-slate-700/70 px-2.5 py-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono-num font-semibold text-slate-700 mb-1">
                 <span>SSR PITY {currentPity}/50</span>
                 <span className="text-slate-500">·</span>
                 <span>SR+ {srPityProgress}/10</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700/80 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-sky-500 via-sky-400 to-amber-400 transition-all duration-300"
                   style={{
@@ -564,12 +543,12 @@ export const Recruit: React.FC = () => {
           <button
             type="button"
             onClick={() => startPull(1)}
-            className="glass-panel-strong rounded-2xl py-2.5 px-3 flex flex-col items-center justify-center border border-white/95 active:scale-[0.98] transition hover:border-sky-300"
+            className="glass-panel-strong rounded-2xl py-2.5 px-3 flex flex-col items-center justify-center border border-white/95 dark:border-slate-700/80 active:scale-[0.98] transition hover:border-sky-300 dark:hover:border-sky-400/60"
           >
             <span className="font-display font-extrabold text-xs tracking-[0.12em] text-slate-900">
               1x RECRUIT
             </span>
-            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-mono-num font-bold text-sky-600">
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-mono-num font-bold text-sky-600 dark:text-sky-400">
               <Gem size={12} />
               160
             </span>

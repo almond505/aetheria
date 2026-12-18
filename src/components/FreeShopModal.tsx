@@ -94,7 +94,7 @@ export const FreeShopModal: React.FC = () => {
             {/* Header */}
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200/80">
               <div>
-                <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.18em] text-sky-600 uppercase">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.18em] text-sky-600 dark:text-sky-400 uppercase">
                   <Sparkles className="w-3 h-3" />
                   <span>AETHERIA SUPPLY // FREE TOP-UP</span>
                 </div>
@@ -136,8 +136,8 @@ export const FreeShopModal: React.FC = () => {
                     onClick={(e) => handleClaim(pack, e)}
                     className={`group relative text-left rounded-2xl p-3 transition-all overflow-hidden border ${
                       isBest
-                        ? 'bg-gradient-to-br from-sky-50/95 via-white/90 to-cyan-50/90 border-sky-400/70 shadow-[0_6px_22px_rgba(14,165,233,0.18)]'
-                        : 'bg-white/75 hover:bg-white/90 border-white/95 shadow-[0_4px_14px_rgba(15,23,42,0.06)]'
+                        ? 'bg-gradient-to-br from-sky-50/95 via-white/90 to-cyan-50/90 dark:from-sky-950/90 dark:via-slate-900/95 dark:to-cyan-950/85 border-sky-400/70 dark:border-sky-400/60 shadow-[0_6px_22px_rgba(14,165,233,0.18)]'
+                        : 'bg-white/75 hover:bg-white/90 border-white/95 dark:bg-slate-900/80 dark:hover:bg-slate-800/90 dark:border-slate-700/75 shadow-[0_4px_14px_rgba(15,23,42,0.06)]'
                     }`}
                   >
                     {/* Top badge row */}
@@ -147,13 +147,13 @@ export const FreeShopModal: React.FC = () => {
                           className={`text-[9px] font-extrabold tracking-wider uppercase px-1.5 py-0.5 rounded-md ${
                             isBest
                               ? 'bg-sky-500 text-white shadow-sm'
-                              : 'bg-amber-400/20 text-amber-700 border border-amber-400/40'
+                              : 'bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40'
                           }`}
                         >
                           {pack.badge}
                         </span>
                       ) : pack.bonusLabel ? (
-                        <span className="text-[9px] font-extrabold tracking-wider uppercase px-1.5 py-0.5 rounded-md bg-sky-500/12 text-sky-700 border border-sky-400/30">
+                        <span className="text-[9px] font-extrabold tracking-wider uppercase px-1.5 py-0.5 rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-400/30">
                           {pack.bonusLabel}
                         </span>
                       ) : (
@@ -170,8 +170,8 @@ export const FreeShopModal: React.FC = () => {
                       <div
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                           isBest
-                            ? 'bg-sky-500/15 text-sky-500 ring-1 ring-sky-400/40'
-                            : 'bg-sky-100/80 text-sky-600'
+                            ? 'bg-sky-500/15 text-sky-500 dark:text-sky-400 ring-1 ring-sky-400/40'
+                            : 'bg-sky-100/80 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400'
                         }`}
                       >
                         <Gem className="w-5 h-5" />
@@ -191,7 +191,7 @@ export const FreeShopModal: React.FC = () => {
                       <span className="font-mono-num text-[11px] font-semibold text-slate-400 line-through decoration-rose-400/80 decoration-2">
                         {pack.fakePrice}
                       </span>
-                      <span className="text-[10px] font-bold text-sky-600 group-hover:translate-x-0.5 transition-transform">
+                      <span className="text-[10px] font-bold text-sky-600 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform">
                         CLAIM +
                       </span>
                     </div>

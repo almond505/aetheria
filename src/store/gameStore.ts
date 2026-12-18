@@ -63,6 +63,7 @@ export interface GameState {
   srPity: Record<BannerType, number>;
   combatShardBonus: number;
   battleBossIndex: number;
+  bossLevels: Record<string, number>;
   previewSkinId: string | null;
   requestedLoungeDrawer: LoungeDrawerTab;
 
@@ -84,6 +85,7 @@ export interface GameState {
   equipWeapon: (charId: string, weaponId: string) => void;
   setActiveBackground: (bgId: string) => void;
   setBattleBoss: (index: number) => void;
+  incrementBossLevel: (bossId: string) => void;
   grantBattleReward: (gems: number, affectionXp: number) => void;
   openLoungeDrawer: (tab: LoungeDrawerTab) => void;
   clearRequestedLoungeDrawer: () => void;
@@ -153,6 +155,13 @@ function getDefaultStarterWeapon(element: 'cryo' | 'flame' | 'prism' | 'volt'): 
   return 'w_prism_r';
 }
 
+function getDefaultBossLevels(): Record<string, number> {
+  return BOSSES.reduce<Record<string, number>>((acc, boss) => {
+    acc[boss.id] = 1;
+    return acc;
+  }, {});
+}
+
 const DEFAULT_PERSISTED_STATE = {
   gems: 1600,
   activeTab: 'lounge' as TabId,
@@ -185,6 +194,7 @@ const DEFAULT_PERSISTED_STATE = {
   } as Record<BannerType, number>,
   combatShardBonus: 0,
   battleBossIndex: 0,
+  bossLevels: getDefaultBossLevels(),
 };
 
 function getPersistedSnapshot(state: GameState) {
@@ -202,6 +212,7 @@ function getPersistedSnapshot(state: GameState) {
     srPity: state.srPity,
     combatShardBonus: state.combatShardBonus,
     battleBossIndex: state.battleBossIndex,
+    bossLevels: state.bossLevels,
   };
 }
 
@@ -234,6 +245,7 @@ export const useGameStore = create<GameState>()(
       srPity: { ...DEFAULT_PERSISTED_STATE.srPity },
       combatShardBonus: 0,
       battleBossIndex: 0,
+      bossLevels: getDefaultBossLevels(),
       previewSkinId: null,
       requestedLoungeDrawer: null,
 
@@ -625,6 +637,14 @@ export const useGameStore = create<GameState>()(
 
       setBattleBoss: (index) => set({ battleBossIndex: Math.max(0, index) }),
 
+      incrementBossLevel: (bossId) =>
+        set((state) => ({
+          bossLevels: {
+            ...state.bossLevels,
+            [bossId]: Math.max(1, (state.bossLevels[bossId] ?? 1) + 1),
+          },
+        })),
+
       grantBattleReward: (gems, affectionXp) => {
         const state = get();
         const charId = state.activeCharacterId;
@@ -819,6 +839,20 @@ export const useGameStore = create<GameState>()(
           const pity = parseBannerPity(candidate.pity, DEFAULT_PERSISTED_STATE.pity);
           const srPity = parseBannerPity(candidate.srPity, DEFAULT_PERSISTED_STATE.srPity);
 
+          const nextBossLevels = getDefaultBossLevels();
+          if (
+            candidate.bossLevels &&
+            typeof candidate.bossLevels === 'object' &&
+            !Array.isArray(candidate.bossLevels)
+          ) {
+            for (const b of BOSSES) {
+              const rawLvl = (candidate.bossLevels as Record<string, unknown>)[b.id];
+              if (typeof rawLvl === 'number' && Number.isFinite(rawLvl)) {
+                nextBossLevels[b.id] = Math.max(1, Math.floor(rawLvl));
+              }
+            }
+          }
+
           sfx.setMuted(soundMuted);
           set({
             gems,
@@ -834,6 +868,7 @@ export const useGameStore = create<GameState>()(
             srPity,
             combatShardBonus,
             battleBossIndex,
+            bossLevels: nextBossLevels,
             previewSkinId: null,
             requestedLoungeDrawer: null,
           });
@@ -864,6 +899,7 @@ export const useGameStore = create<GameState>()(
           srPity: { ...DEFAULT_PERSISTED_STATE.srPity },
           combatShardBonus: 0,
           battleBossIndex: 0,
+          bossLevels: getDefaultBossLevels(),
           previewSkinId: null,
           requestedLoungeDrawer: null,
         });
@@ -884,6 +920,10 @@ export const useGameStore = create<GameState>()(
           srPity: {
             ...currentState.srPity,
             ...(persisted.srPity ?? {}),
+          },
+          bossLevels: {
+            ...getDefaultBossLevels(),
+            ...(persisted.bossLevels ?? {}),
           },
         };
       },

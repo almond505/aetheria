@@ -17,6 +17,7 @@ import {
   getCharacterById,
   getCharacterStats,
   getKoLine,
+  getScaledBoss,
   getSkinById,
   getWeaponById,
   type ElementType,
@@ -92,7 +93,9 @@ export const Battle: React.FC = () => {
   const ownedWeapons = useGameStore((s) => s.ownedWeapons);
   const combatShardBonus = useGameStore((s) => s.combatShardBonus);
   const battleBossIndex = useGameStore((s) => s.battleBossIndex);
+  const bossLevels = useGameStore((s) => s.bossLevels);
   const setBattleBoss = useGameStore((s) => s.setBattleBoss);
+  const incrementBossLevel = useGameStore((s) => s.incrementBossLevel);
   const grantBattleReward = useGameStore((s) => s.grantBattleReward);
   const setCinematicActive = useGameStore((s) => s.setCinematicActive);
   const openLoungeDrawer = useGameStore((s) => s.openLoungeDrawer);
@@ -136,7 +139,18 @@ export const Battle: React.FC = () => {
     [char.id, ownedChar.resonance, ownedChar.affectionLevel, weapon.id, weaponOverclock, combatShardBonus]
   );
 
-  const boss = BOSSES[battleBossIndex] ?? BOSSES[0];
+  const baseBoss = BOSSES[battleBossIndex] ?? BOSSES[0];
+  const [encounterLevel, setEncounterLevel] = useState<number>(
+    () => bossLevels[baseBoss.id] ?? 1
+  );
+  const boss = useMemo(
+    () => getScaledBoss(baseBoss, encounterLevel),
+    [baseBoss, encounterLevel]
+  );
+  const nextLevelBoss = useMemo(
+    () => getScaledBoss(baseBoss, encounterLevel + 1),
+    [baseBoss, encounterLevel]
+  );
   const charElem = ELEMENT_META[char.element];
   const weaponElem = ELEMENT_META[weapon.element];
   const bossElem = ELEMENT_META[boss.element];
@@ -281,45 +295,54 @@ export const Battle: React.FC = () => {
     [scheduleTimeout]
   );
 
-  const resetBattle = useCallback(() => {
-    clearAllTimeouts();
-    setCinematicActive(false);
-    setPhase('fighting');
-    phaseRef.current = 'fighting';
-    setBossHp(boss.maxHp);
-    bossHpRef.current = boss.maxHp;
-    setBossDelayedHp(boss.maxHp);
-    setPlayerHp(stats.maxHp);
-    playerHpRef.current = stats.maxHp;
-    setBossGauge(0);
-    bossGaugeRef.current = 0;
-    setUltEnergy(0);
-    ultEnergyRef.current = 0;
-    setGcdMs(0);
-    gcdMsRef.current = 0;
-    setSkillCdMs(0);
-    skillCdMsRef.current = 0;
-    setEvadeCdMs(0);
-    evadeCdMsRef.current = 0;
-    setCounterBuffMs(0);
-    counterBuffMsRef.current = 0;
-    setCombo(0);
-    comboTimerRef.current = 0;
-    warningPlayedRef.current = false;
-    rewardGrantedRef.current = false;
-    setFloatingTexts([]);
-    setElementalVfxs([]);
-    setBossAttackVfxs([]);
-    setHeroAction('idle');
-    setEvadeGhosts(false);
-    setImpactFlash(false);
-    setCameraPunch(false);
-    setPlayerHitFlash(false);
-    setEvadeFlash(false);
-    setCalloutBanner(null);
-    setKoImpactPhase(false);
-    setUltStep(null);
-  }, [boss.maxHp, stats.maxHp, clearAllTimeouts, setCinematicActive]);
+  const resetBattle = useCallback(
+    (overrideLevel?: number) => {
+      clearAllTimeouts();
+      setCinematicActive(false);
+      const targetLevel = Math.max(
+        1,
+        overrideLevel ?? useGameStore.getState().bossLevels[baseBoss.id] ?? 1
+      );
+      const scaledTarget = getScaledBoss(baseBoss, targetLevel);
+      setEncounterLevel(targetLevel);
+      setPhase('fighting');
+      phaseRef.current = 'fighting';
+      setBossHp(scaledTarget.maxHp);
+      bossHpRef.current = scaledTarget.maxHp;
+      setBossDelayedHp(scaledTarget.maxHp);
+      setPlayerHp(stats.maxHp);
+      playerHpRef.current = stats.maxHp;
+      setBossGauge(0);
+      bossGaugeRef.current = 0;
+      setUltEnergy(0);
+      ultEnergyRef.current = 0;
+      setGcdMs(0);
+      gcdMsRef.current = 0;
+      setSkillCdMs(0);
+      skillCdMsRef.current = 0;
+      setEvadeCdMs(0);
+      evadeCdMsRef.current = 0;
+      setCounterBuffMs(0);
+      counterBuffMsRef.current = 0;
+      setCombo(0);
+      comboTimerRef.current = 0;
+      warningPlayedRef.current = false;
+      rewardGrantedRef.current = false;
+      setFloatingTexts([]);
+      setElementalVfxs([]);
+      setBossAttackVfxs([]);
+      setHeroAction('idle');
+      setEvadeGhosts(false);
+      setImpactFlash(false);
+      setCameraPunch(false);
+      setPlayerHitFlash(false);
+      setEvadeFlash(false);
+      setCalloutBanner(null);
+      setKoImpactPhase(false);
+      setUltStep(null);
+    },
+    [baseBoss, stats.maxHp, clearAllTimeouts, setCinematicActive]
+  );
 
   // Reset when boss or character changes
   useEffect(() => {
@@ -363,7 +386,8 @@ export const Battle: React.FC = () => {
     setCinematicActive(false);
     sfx.playVictory();
     grantBattleReward(boss.gemReward, boss.affectionReward);
-  }, [boss.gemReward, boss.affectionReward, grantBattleReward, setCinematicActive]);
+    incrementBossLevel(boss.id);
+  }, [boss.id, boss.gemReward, boss.affectionReward, grantBattleReward, incrementBossLevel, setCinematicActive]);
 
   const triggerKnockout = useCallback(() => {
     if (rewardGrantedRef.current || phaseRef.current === 'ko') return;
@@ -686,10 +710,10 @@ export const Battle: React.FC = () => {
 
   const comboTierGlow =
     combo >= 20
-      ? 'border-amber-400 bg-amber-50/90 shadow-[0_0_14px_rgba(245,158,11,0.45)]'
+      ? 'border-amber-400 bg-amber-50/90 dark:bg-amber-950/80 shadow-[0_0_14px_rgba(245,158,11,0.45)]'
       : combo >= 10
-      ? 'border-sky-400 bg-sky-50/90 shadow-[0_0_12px_rgba(14,165,233,0.35)]'
-      : 'border-sky-300/80';
+      ? 'border-sky-400 bg-sky-50/90 dark:bg-sky-950/80 shadow-[0_0_12px_rgba(14,165,233,0.35)]'
+      : 'border-sky-300/80 dark:border-sky-500/50';
 
   return (
     <motion.div
@@ -762,9 +786,16 @@ export const Battle: React.FC = () => {
       {/* TOP SECTION: Compact Boss Selector + Boss HP/Attack Bar */}
       <div className="relative z-10 pt-2 px-3 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 flex-wrap">
             {BOSSES.map((b, idx) => {
               const active = idx === battleBossIndex;
+              const lvl = bossLevels[b.id] ?? 1;
+              const shortLabel =
+                b.id === 'boss_sentinel'
+                  ? 'SENTINEL'
+                  : b.id === 'boss_valkyrie'
+                  ? 'VALKYRIE'
+                  : 'SOVEREIGN';
               return (
                 <button
                   key={b.id}
@@ -772,15 +803,11 @@ export const Battle: React.FC = () => {
                   onClick={() => handleSelectBoss(idx)}
                   className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
                     active
-                      ? 'bg-slate-900 text-white shadow-sm border border-sky-400/60'
-                      : 'glass-pill text-slate-600 hover:text-slate-900'
+                      ? 'bg-slate-900 dark:bg-sky-500 text-white shadow-sm border border-sky-400/60 dark:border-sky-300/80'
+                      : 'glass-pill text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  {b.id === 'boss_sentinel'
-                    ? 'I · SENTINEL'
-                    : b.id === 'boss_valkyrie'
-                    ? 'II · VALKYRIE'
-                    : 'III · SOVEREIGN'}
+                  {shortLabel} · LV.{lvl}
                 </button>
               );
             })}
@@ -822,13 +849,26 @@ export const Battle: React.FC = () => {
               <span className="font-display font-bold text-xs text-slate-900 truncate">
                 {boss.name}
               </span>
-              <span className="text-[9px] font-semibold text-slate-400 tracking-wider">
-                {boss.code}
+              <span
+                className={`px-1.5 py-0.2 rounded text-[9px] font-mono-num font-extrabold uppercase tracking-wider shrink-0 border ${
+                  encounterLevel >= 5
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-400/40'
+                    : encounterLevel >= 3
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/40'
+                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/40'
+                }`}
+              >
+                LV.{encounterLevel}
               </span>
             </div>
-            <span className="font-mono-num text-[10px] font-bold text-slate-700">
-              {bossHp.toLocaleString()} / {boss.maxHp.toLocaleString()}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="font-mono-num text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                ATK {boss.attackDamage}
+              </span>
+              <span className="font-mono-num text-[10px] font-bold text-slate-700">
+                {bossHp.toLocaleString()} / {boss.maxHp.toLocaleString()}
+              </span>
+            </div>
           </div>
 
           <div className="relative h-2 w-full rounded-full bg-slate-200/90 overflow-hidden border border-white/80">
@@ -845,7 +885,7 @@ export const Battle: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
               {isWarning ? (
-                <span className="text-rose-600 animate-pulse flex items-center gap-1">
+                <span className="text-rose-600 dark:text-rose-400 animate-pulse flex items-center gap-1">
                   <ShieldAlert className="w-3 h-3" />
                   INCOMING! TAP EVADE
                 </span>
@@ -933,7 +973,9 @@ export const Battle: React.FC = () => {
           <div className="absolute left-0 bottom-[118px] z-20 flex flex-col items-start gap-1">
             <div
               className={`glass-pill rounded-xl px-1.5 py-1 flex items-center gap-1.5 border ${
-                stats.isSync ? 'border-sky-400 shadow-[0_0_14px_rgba(14,165,233,0.35)]' : 'border-white/90'
+                stats.isSync
+                  ? 'border-sky-400 shadow-[0_0_14px_rgba(14,165,233,0.35)]'
+                  : 'border-white/90 dark:border-slate-700/80'
               }`}
             >
               <WeaponArt id={weapon.id} animated className="w-7 h-7" />
@@ -942,7 +984,7 @@ export const Battle: React.FC = () => {
                   {weapon.name}
                 </div>
                 {stats.isSync ? (
-                  <span className="inline-block text-[8px] font-extrabold tracking-wider text-sky-600 uppercase">
+                  <span className="inline-block text-[8px] font-extrabold tracking-wider text-sky-600 dark:text-sky-400 uppercase">
                     SYNC +20%
                   </span>
                 ) : (
@@ -1339,14 +1381,14 @@ export const Battle: React.FC = () => {
               >
                 {f.subLabel && (
                   <span
-                    className="text-[9px] font-extrabold tracking-widest uppercase px-1.5 rounded bg-white/85 backdrop-blur-xs shadow-xs"
+                    className="text-[9px] font-extrabold tracking-widest uppercase px-1.5 rounded bg-white/85 dark:bg-slate-950/85 backdrop-blur-xs shadow-xs"
                     style={{ color: f.color }}
                   >
                     {f.subLabel}
                   </span>
                 )}
                 <span
-                  className={`font-mono-num font-black drop-shadow-[0_2px_4px_rgba(255,255,255,0.95)] ${
+                  className={`font-mono-num font-black drop-shadow-[0_2px_4px_rgba(255,255,255,0.95)] dark:drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] ${
                     f.isCrit ? 'text-xl' : 'text-base'
                   }`}
                   style={{ color: f.color }}
@@ -1401,7 +1443,7 @@ export const Battle: React.FC = () => {
             </span>
             {evadeCdMs > 0 && (
               <div
-                className="absolute inset-x-0 bottom-0 bg-slate-900/15 pointer-events-none"
+                className="absolute inset-x-0 bottom-0 bg-slate-900/15 dark:bg-slate-950/55 pointer-events-none"
                 style={{ height: `${(evadeCdMs / EVADE_CD_MS) * 100}%` }}
               />
             )}
@@ -1429,7 +1471,7 @@ export const Battle: React.FC = () => {
             </span>
             {skillCdMs > 0 && (
               <div
-                className="absolute inset-x-0 bottom-0 bg-slate-900/20 pointer-events-none"
+                className="absolute inset-x-0 bottom-0 bg-slate-900/20 dark:bg-slate-950/55 pointer-events-none"
                 style={{ height: `${(skillCdMs / SKILL_CD_MS) * 100}%` }}
               />
             )}
@@ -1497,7 +1539,7 @@ export const Battle: React.FC = () => {
             </span>
             {gcdMs > 0 && (
               <div
-                className="absolute inset-x-0 bottom-0 bg-slate-900/15 pointer-events-none"
+                className="absolute inset-x-0 bottom-0 bg-slate-900/15 dark:bg-slate-950/55 pointer-events-none"
                 style={{ height: `${(gcdMs / BASIC_GCD_MS) * 100}%` }}
               />
             )}
@@ -1741,7 +1783,7 @@ export const Battle: React.FC = () => {
               <motion.div
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="glass-pill px-3.5 py-1 rounded-full text-[10px] font-extrabold tracking-[0.22em] text-rose-600 uppercase border border-rose-200"
+                className="glass-pill px-3.5 py-1 rounded-full text-[10px] font-extrabold tracking-[0.22em] text-rose-600 dark:text-rose-400 uppercase border border-rose-200 dark:border-rose-500/40"
               >
                 DEFEAT // VITALITY DEPLETED
               </motion.div>
@@ -1754,7 +1796,7 @@ export const Battle: React.FC = () => {
               transition={{ delay: 0.35, duration: 0.35 }}
               className="px-4 pb-[84px] flex flex-col gap-2.5"
             >
-              <div className="glass-panel-strong rounded-2xl px-3.5 py-2.5 border border-rose-200/90">
+              <div className="glass-panel-strong rounded-2xl px-3.5 py-2.5 border border-rose-200/90 dark:border-rose-500/35">
                 <div className="flex items-center gap-1.5 mb-1">
                   <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-400" />
                   <span className="font-display font-bold text-xs text-slate-900">
@@ -1766,17 +1808,17 @@ export const Battle: React.FC = () => {
                 </p>
               </div>
 
-              <div className="glass-panel-strong rounded-2xl p-3.5 flex flex-col gap-2.5 border border-white">
+              <div className="glass-panel-strong rounded-2xl p-3.5 flex flex-col gap-2.5 border border-white dark:border-slate-700/80">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="text-[10px] font-extrabold tracking-widest text-rose-500 uppercase">
-                      KNOCKOUT // RECOVERY
+                    <div className="text-[10px] font-extrabold tracking-widest text-rose-500 dark:text-rose-400 uppercase">
+                      KNOCKOUT // {boss.name} LV.{encounterLevel}
                     </div>
                     <div className="font-display font-bold text-sm text-slate-900">
                       Tactical Retreat
                     </div>
                   </div>
-                  <div className="glass-pill px-2.5 py-1 rounded-full flex items-center gap-1 text-[11px] font-bold text-rose-600">
+                  <div className="glass-pill px-2.5 py-1 rounded-full flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-300">
                     <Heart className="w-3.5 h-3.5 fill-rose-400 text-rose-500" />
                     <span>+10 Affection XP</span>
                   </div>
@@ -1787,9 +1829,9 @@ export const Battle: React.FC = () => {
                     type="button"
                     onClick={() => {
                       sfx.playTap();
-                      resetBattle();
+                      resetBattle(encounterLevel);
                     }}
-                    className="py-2.5 px-3 rounded-xl bg-slate-900 text-white font-display font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    className="py-2.5 px-3 rounded-xl bg-slate-900 dark:bg-sky-500 text-white font-display font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>RETRY BATTLE</span>
@@ -1797,7 +1839,7 @@ export const Battle: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleGearUpLounge}
-                    className="py-2.5 px-3 rounded-xl glass-pill text-slate-800 font-display font-bold text-xs tracking-wider uppercase border border-sky-300/80 hover:bg-sky-50 cursor-pointer active:scale-95 transition-transform"
+                    className="py-2.5 px-3 rounded-xl glass-pill text-slate-800 font-display font-bold text-xs tracking-wider uppercase border border-sky-300/80 dark:border-sky-500/50 hover:bg-sky-50 dark:hover:bg-slate-800/90 cursor-pointer active:scale-95 transition-transform"
                   >
                     GEAR UP (LOUNGE)
                   </button>
@@ -1820,9 +1862,9 @@ export const Battle: React.FC = () => {
             <motion.div
               initial={{ scale: 0.9, y: 16 }}
               animate={{ scale: 1, y: 0 }}
-              className="glass-panel-strong w-full rounded-3xl p-5 flex flex-col items-center text-center gap-3 border border-white"
+              className="glass-panel-strong w-full rounded-3xl p-5 flex flex-col items-center text-center gap-3 border border-white dark:border-slate-700/80"
             >
-              <div className="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-300 text-sky-600 text-[10px] font-extrabold tracking-[0.22em] uppercase">
+              <div className="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-300 dark:border-sky-400/50 text-sky-600 dark:text-sky-300 text-[10px] font-extrabold tracking-[0.22em] uppercase">
                 OPERATION COMPLETE
               </div>
               <div>
@@ -1830,11 +1872,18 @@ export const Battle: React.FC = () => {
                   VICTORY
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {boss.name} neutralized
+                  {boss.name} LV.{encounterLevel} neutralized
                 </p>
               </div>
 
-              <div className="w-full grid grid-cols-2 gap-2 my-1">
+              <div className="w-full rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-1.5 flex items-center justify-between text-[10px] font-mono-num font-bold text-amber-700 dark:text-amber-300">
+                <span>THREAT LEVEL UP → LV.{encounterLevel + 1}</span>
+                <span>
+                  HP {nextLevelBoss.maxHp.toLocaleString()} · ATK {nextLevelBoss.attackDamage}
+                </span>
+              </div>
+
+              <div className="w-full grid grid-cols-2 gap-2 my-0.5">
                 <div className="glass-pill rounded-2xl py-2.5 px-3 flex items-center justify-center gap-1.5">
                   <Gem className="w-4 h-4 text-sky-500" />
                   <span className="font-mono-num font-extrabold text-sm text-slate-900">
@@ -1856,11 +1905,11 @@ export const Battle: React.FC = () => {
                   type="button"
                   onClick={() => {
                     sfx.playTap();
-                    resetBattle();
+                    resetBattle(encounterLevel + 1);
                   }}
                   className="py-2.5 px-3 rounded-xl glass-pill text-slate-800 font-display font-bold text-xs tracking-wider uppercase cursor-pointer active:scale-95 transition-transform"
                 >
-                  REMATCH
+                  FIGHT LV.{encounterLevel + 1}
                 </button>
                 <button
                   type="button"

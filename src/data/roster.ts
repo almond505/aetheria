@@ -667,6 +667,26 @@ export function getBackgroundById(id: string): BackgroundDef | undefined {
   return BACKGROUNDS.find((b) => b.id === id);
 }
 
+export function getScaledBoss(
+  boss: BossDef,
+  level: number
+): BossDef & { level: number } {
+  const safeLevel = Math.max(1, Math.floor(level));
+  const steps = safeLevel - 1;
+  return {
+    ...boss,
+    level: safeLevel,
+    maxHp: Math.round(boss.maxHp * (1 + steps * 0.35 + steps * steps * 0.04)),
+    attackDamage: Math.round(boss.attackDamage * (1 + steps * 0.22)),
+    attackIntervalMs: Math.max(
+      1500,
+      Math.round(boss.attackIntervalMs * Math.pow(0.95, steps))
+    ),
+    gemReward: Math.round(boss.gemReward * (1 + steps * 0.2)),
+    affectionReward: Math.round(boss.affectionReward * (1 + steps * 0.15)),
+  };
+}
+
 export function getAffectionRequiredXp(level: number): number {
   const safeLevel = Math.max(1, level);
   return 100 + (safeLevel - 1) * 60;

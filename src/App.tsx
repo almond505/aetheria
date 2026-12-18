@@ -54,7 +54,7 @@ export function App() {
             >
               {/* Left: AETHERIA geometric mark */}
               <div className="flex items-center gap-2">
-                <div className="relative w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center shadow-sm">
+                <div className="relative w-7 h-7 rounded-lg bg-slate-900 dark:bg-slate-800 dark:border dark:border-sky-400/40 flex items-center justify-center shadow-sm">
                   <svg
                     viewBox="0 0 24 24"
                     className="w-4 h-4 text-sky-400"
@@ -65,13 +65,13 @@ export function App() {
                     <path d="M12 3L20 19H4L12 3Z" strokeLinejoin="round" />
                     <path d="M12 9L15.5 16H8.5L12 9Z" fill="currentColor" stroke="none" />
                   </svg>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-sky-400 ring-2 ring-white" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-sky-400 ring-2 ring-white dark:ring-slate-900" />
                 </div>
                 <div className="leading-none">
                   <span className="font-display text-sm font-extrabold tracking-[0.14em] text-slate-900">
                     AETHERIA
                   </span>
-                  <div className="text-[8px] font-bold tracking-[0.22em] text-sky-600 uppercase mt-0.5">
+                  <div className="text-[8px] font-bold tracking-[0.22em] text-sky-600 dark:text-sky-400 uppercase mt-0.5">
                     TACTICAL LOUNGE
                   </div>
                 </div>
@@ -86,7 +86,7 @@ export function App() {
                     sfx.playTap();
                     toggleDarkMode();
                   }}
-                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
                 >
                   {darkMode ? (
                     <Sun className="w-3.5 h-3.5 text-amber-400" />
@@ -102,9 +102,9 @@ export function App() {
                     sfx.playTap();
                     setSettingsOpen(true);
                   }}
-                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
                 >
-                  <Settings className="w-3.5 h-3.5 text-slate-700" />
+                  <Settings className="w-3.5 h-3.5 text-slate-700 dark:text-slate-200" />
                 </button>
 
                 <button
@@ -113,12 +113,12 @@ export function App() {
                   onClick={() => {
                     toggleMute();
                   }}
-                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
                 >
                   {soundMuted ? (
                     <VolumeX className="w-3.5 h-3.5 text-slate-400" />
                   ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-sky-600" />
+                    <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                   )}
                 </button>
 
@@ -186,7 +186,7 @@ export function App() {
                         setActiveTab(tab.id);
                       }}
                       className={`relative rounded-full py-2 px-2 flex items-center justify-center gap-1.5 transition active:scale-95 ${
-                        active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                        active ? 'text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                       }`}
                     >
                       {active && (
@@ -198,7 +198,7 @@ export function App() {
                       )}
                       <Icon
                         className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-sky-400 dark:text-white' : 'text-slate-500'
+                          active ? 'text-sky-400 dark:text-white' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       />
                       <span className="relative z-10 text-[10px] font-extrabold tracking-wider">

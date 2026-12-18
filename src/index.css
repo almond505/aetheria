@@ -89,45 +89,46 @@
 }
 
 /* Semantic text & surface adaptations for Midnight Obsidian Dark Mode */
-.dark .text-slate-900,
-.dark .text-slate-950 {
-  color: #f1f5f9;
-}
-.dark .text-slate-800 {
-  color: #e2e8f0;
-}
-.dark .text-slate-700 {
-  color: #cbd5e1;
-}
-.dark .text-slate-600 {
-  color: #94a3b8;
-}
-.dark .text-slate-500 {
-  color: #94a3b8;
-}
-.dark .bg-white\/75,
-.dark .bg-white\/80,
-.dark .bg-white\/85,
-.dark .bg-white\/90 {
-  background-color: rgba(15, 23, 42, 0.72);
-}
-.dark .bg-slate-50\/90,
-.dark .bg-slate-100 {
-  background-color: rgba(15, 23, 42, 0.82);
-}
-.dark .bg-slate-200\/90,
-.dark .bg-slate-200\/80,
-.dark .bg-slate-200\/70,
-.dark .bg-slate-200 {
-  background-color: rgba(51, 65, 85, 0.72);
-}
-.dark .border-slate-200\/80,
-.dark .border-slate-200\/70,
-.dark .border-slate-200,
-.dark .border-white\/95,
-.dark .border-white\/90,
-.dark .border-white\/80 {
-  border-color: rgba(148, 163, 184, 0.22);
+@layer components {
+  .dark .text-slate-900 {
+    color: #f1f5f9;
+  }
+  .dark .text-slate-800 {
+    color: #e2e8f0;
+  }
+  .dark .text-slate-700 {
+    color: #cbd5e1;
+  }
+  .dark .text-slate-600 {
+    color: #94a3b8;
+  }
+  .dark .text-slate-500 {
+    color: #94a3b8;
+  }
+  .dark .bg-white\/75,
+  .dark .bg-white\/80,
+  .dark .bg-white\/85,
+  .dark .bg-white\/90 {
+    background-color: rgba(15, 23, 42, 0.72);
+  }
+  .dark .bg-slate-50\/90,
+  .dark .bg-slate-100 {
+    background-color: rgba(15, 23, 42, 0.82);
+  }
+  .dark .bg-slate-200\/90,
+  .dark .bg-slate-200\/80,
+  .dark .bg-slate-200\/70,
+  .dark .bg-slate-200 {
+    background-color: rgba(51, 65, 85, 0.72);
+  }
+  .dark .border-slate-200\/80,
+  .dark .border-slate-200\/70,
+  .dark .border-slate-200,
+  .dark .border-white\/95,
+  .dark .border-white\/90,
+  .dark .border-white\/80 {
+    border-color: rgba(148, 163, 184, 0.22);
+  }
 }
 
 /* Subtle tactical grid pattern */
