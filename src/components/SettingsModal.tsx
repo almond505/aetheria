@@ -6,10 +6,8 @@ import {
   ClipboardPaste,
   Download,
   HardDrive,
-  Moon,
   RotateCcw,
   Settings,
-  Sun,
   Upload,
   Volume2,
   VolumeX,
@@ -26,8 +24,6 @@ interface SettingsModalProps {
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const soundMuted = useGameStore((s) => s.soundMuted);
   const toggleMute = useGameStore((s) => s.toggleMute);
-  const darkMode = useGameStore((s) => s.darkMode);
-  const toggleDarkMode = useGameStore((s) => s.toggleDarkMode);
   const gems = useGameStore((s) => s.gems);
   const ownedCharacters = useGameStore((s) => s.ownedCharacters);
   const ownedSkins = useGameStore((s) => s.ownedSkins);
@@ -182,38 +178,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 }`}
               >
                 {soundMuted ? 'MUTED' : 'ON'}
-              </button>
-            </div>
-
-            {/* Dark Mode Toggle Row */}
-            <div className="mt-2 rounded-2xl bg-white/75 border border-white/95 dark:bg-slate-900/75 dark:border-slate-700/70 px-3 py-2.5 flex items-center justify-between shadow-[0_4px_14px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-                  {darkMode ? (
-                    <Moon className="w-4 h-4 text-sky-400" />
-                  ) : (
-                    <Sun className="w-4 h-4 text-amber-500" />
-                  )}
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-slate-900">Midnight Theme</div>
-                  <div className="text-[10px] font-medium text-slate-500">Dark obsidian glass UI</div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.playTap();
-                  toggleDarkMode();
-                }}
-                className={`rounded-full px-3 py-1 text-[10px] font-extrabold tracking-wider uppercase transition active:scale-95 ${
-                  darkMode
-                    ? 'bg-sky-500 text-white shadow-[0_0_12px_rgba(14,165,233,0.45)]'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {darkMode ? 'DARK' : 'LIGHT'}
               </button>
             </div>
 

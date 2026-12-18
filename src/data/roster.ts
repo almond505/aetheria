@@ -80,6 +80,19 @@ export interface CharacterStats {
   isSync: boolean;
   syncBonusPct: number;
   affectionBonusPct: number;
+  bondCritBonusPct: number;
+}
+
+export interface BondLevelReward {
+  gems: number;
+  cores: number;
+  isMilestone: boolean;
+  critBonusPct: number;
+}
+
+export interface LevelUpCost {
+  cores: number;
+  gemFallback: number;
 }
 
 export interface GachaItemDef {
@@ -670,9 +683,10 @@ export function getBackgroundById(id: string): BackgroundDef | undefined {
 export function getScaledBoss(
   boss: BossDef,
   level: number
-): BossDef & { level: number } {
+): BossDef & { level: number; coreReward: number } {
   const safeLevel = Math.max(1, Math.floor(level));
   const steps = safeLevel - 1;
+  const baseCores = boss.tier === 1 ? 30 : boss.tier === 2 ? 45 : 75;
   return {
     ...boss,
     level: safeLevel,
@@ -684,12 +698,54 @@ export function getScaledBoss(
     ),
     gemReward: Math.round(boss.gemReward * (1 + steps * 0.2)),
     affectionReward: Math.round(boss.affectionReward * (1 + steps * 0.15)),
+    coreReward: Math.round(baseCores * (1 + steps * 0.25)),
   };
 }
 
 export function getAffectionRequiredXp(level: number): number {
-  const safeLevel = Math.max(1, level);
-  return 100 + (safeLevel - 1) * 60;
+  const safeLevel = Math.max(1, Math.floor(level));
+  return 100 + (safeLevel - 1) * 50;
+}
+
+export function getBondLevelUpReward(newLevel: number): BondLevelReward {
+  const lvl = Math.max(2, Math.floor(newLevel));
+  const tier = Math.floor((lvl - 1) / 5);
+  const isMilestone = lvl % 5 === 0;
+  const mult = isMilestone ? 2 : 1;
+  return {
+    gems: (60 + tier * 20) * mult,
+    cores: (25 + tier * 10) * mult,
+    isMilestone,
+    critBonusPct: isMilestone ? 1 : 0,
+  };
+}
+
+export function getCharacterLevelUpCost(currentLevel: number): LevelUpCost {
+  const lvl = Math.max(1, Math.floor(currentLevel));
+  const cores = 20 + (lvl - 1) * 15;
+  return { cores, gemFallback: cores * 4 };
+}
+
+export function getWeaponLevelUpCost(
+  currentLevel: number,
+  rarity: Rarity
+): LevelUpCost {
+  const lvl = Math.max(1, Math.floor(currentLevel));
+  const rarityMult = rarity === 'SSR' ? 1.3 : rarity === 'SR' ? 1.1 : 1.0;
+  const cores = Math.round((15 + (lvl - 1) * 12) * rarityMult);
+  return { cores, gemFallback: cores * 4 };
+}
+
+export function getEffectiveWeaponAtk(
+  weapon: WeaponDef,
+  overclock = 1,
+  level = 1
+): number {
+  const safeOc = Math.max(1, Math.min(5, Math.floor(overclock)));
+  const safeLvl = Math.max(1, Math.floor(level));
+  const ocMult = 1 + (safeOc - 1) * 0.1;
+  const lvlMult = 1 + (safeLvl - 1) * 0.12;
+  return Math.round(weapon.atkBonus * ocMult * lvlMult);
 }
 
 export function getCharacterStats(
@@ -698,30 +754,45 @@ export function getCharacterStats(
   affectionLevel: number,
   weaponId: string,
   weaponOverclock = 1,
-  combatShardBonus = 0
+  combatShardBonus = 0,
+  charLevel = 1,
+  weaponLevel = 1
 ): CharacterStats {
   const char = getCharacterById(charId) ?? CHARACTERS[0];
   const weapon = getWeaponById(weaponId) ?? WEAPONS[6];
 
   const safeResonance = Math.max(1, Math.min(5, resonance));
   const safeOverclock = Math.max(1, Math.min(5, weaponOverclock));
-  const safeAffection = Math.max(1, Math.min(10, affectionLevel));
+  const safeAffection = Math.max(1, Math.floor(affectionLevel));
+  const safeCharLevel = Math.max(1, Math.floor(charLevel));
 
+  const charLevelMult = 1 + (safeCharLevel - 1) * 0.08;
   const resonanceMult = 1 + (safeResonance - 1) * 0.1;
   const affectionBonusPct = (safeAffection - 1) * 3;
   const affectionMult = 1 + affectionBonusPct / 100;
+  const bondCritBonusPct = Math.floor(safeAffection / 5);
 
   const isSync = weapon.syncCharacterId === char.id;
   const syncBonusPct = isSync ? 20 : 0;
   const syncMult = 1 + syncBonusPct / 100;
 
-  const weaponOverclockMult = 1 + (safeOverclock - 1) * 0.1;
-  const weaponAtk = weapon.atkBonus * weaponOverclockMult;
+  const weaponAtk = getEffectiveWeaponAtk(weapon, safeOverclock, weaponLevel);
   const shardFlatAtk = Math.max(0, combatShardBonus) * 8;
 
-  const atk = Math.round((char.baseAtk * resonanceMult + weaponAtk + shardFlatAtk) * affectionMult * syncMult);
-  const maxHp = Math.round(char.baseHp * resonanceMult * affectionMult * (isSync ? 1.1 : 1));
-  const critRate = Number(Math.min(0.95, char.critRate + weapon.critBonus + (isSync ? 0.08 : 0)).toFixed(3));
+  const atk = Math.round(
+    (char.baseAtk * charLevelMult * resonanceMult + weaponAtk + shardFlatAtk) *
+      affectionMult *
+      syncMult
+  );
+  const maxHp = Math.round(
+    char.baseHp * charLevelMult * resonanceMult * affectionMult * (isSync ? 1.1 : 1)
+  );
+  const critRate = Number(
+    Math.min(
+      0.95,
+      char.critRate + weapon.critBonus + (isSync ? 0.08 : 0) + bondCritBonusPct / 100
+    ).toFixed(3)
+  );
 
   return {
     atk,
@@ -730,6 +801,7 @@ export function getCharacterStats(
     isSync,
     syncBonusPct,
     affectionBonusPct,
+    bondCritBonusPct,
   };
 }
 

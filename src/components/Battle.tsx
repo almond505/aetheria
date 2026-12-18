@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import {
+  Cpu,
   Flame,
   Gem,
   Heart,
@@ -107,6 +108,7 @@ export const Battle: React.FC = () => {
   );
 
   const ownedChar = ownedCharacters[char.id] ?? {
+    level: 1,
     resonance: 1,
     affectionXp: 0,
     affectionLevel: 1,
@@ -124,7 +126,10 @@ export const Battle: React.FC = () => {
     [ownedChar.equippedWeaponId]
   );
 
-  const weaponOverclock = ownedWeapons[weapon.id]?.overclock ?? 1;
+  const weaponState = ownedWeapons[weapon.id];
+  const weaponOverclock = weaponState?.overclock ?? 1;
+  const weaponLevel = weaponState?.level ?? 1;
+  const charLevel = ownedChar.level ?? 1;
 
   const stats = useMemo(
     () =>
@@ -134,9 +139,20 @@ export const Battle: React.FC = () => {
         ownedChar.affectionLevel,
         weapon.id,
         weaponOverclock,
-        combatShardBonus
+        combatShardBonus,
+        charLevel,
+        weaponLevel
       ),
-    [char.id, ownedChar.resonance, ownedChar.affectionLevel, weapon.id, weaponOverclock, combatShardBonus]
+    [
+      char.id,
+      ownedChar.resonance,
+      ownedChar.affectionLevel,
+      weapon.id,
+      weaponOverclock,
+      combatShardBonus,
+      charLevel,
+      weaponLevel,
+    ]
   );
 
   const baseBoss = BOSSES[battleBossIndex] ?? BOSSES[0];
@@ -385,9 +401,17 @@ export const Battle: React.FC = () => {
     setPhase('victory');
     setCinematicActive(false);
     sfx.playVictory();
-    grantBattleReward(boss.gemReward, boss.affectionReward);
+    grantBattleReward(boss.gemReward, boss.affectionReward, boss.coreReward);
     incrementBossLevel(boss.id);
-  }, [boss.id, boss.gemReward, boss.affectionReward, grantBattleReward, incrementBossLevel, setCinematicActive]);
+  }, [
+    boss.id,
+    boss.gemReward,
+    boss.affectionReward,
+    boss.coreReward,
+    grantBattleReward,
+    incrementBossLevel,
+    setCinematicActive,
+  ]);
 
   const triggerKnockout = useCallback(() => {
     if (rewardGrantedRef.current || phaseRef.current === 'ko') return;
@@ -1406,9 +1430,14 @@ export const Battle: React.FC = () => {
         {/* Bottom-Left: Compact Player HP Strip */}
         <div className="pointer-events-auto flex-1 max-w-[196px] glass-panel rounded-2xl py-1.5 px-2.5 flex flex-col gap-1">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="font-display font-bold text-[11px] text-slate-900 truncate">
-              {char.name}
-            </span>
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="font-display font-bold text-[11px] text-slate-900 truncate">
+                {char.name}
+              </span>
+              <span className="font-mono-num text-[8px] font-extrabold px-1 py-0.2 rounded bg-slate-900 text-white shrink-0">
+                LV.{charLevel}
+              </span>
+            </div>
             <span className="font-mono-num text-[10px] font-bold text-slate-700 shrink-0">
               {playerHp.toLocaleString()}/{stats.maxHp.toLocaleString()}
             </span>
@@ -1883,20 +1912,33 @@ export const Battle: React.FC = () => {
                 </span>
               </div>
 
-              <div className="w-full grid grid-cols-2 gap-2 my-0.5">
-                <div className="glass-pill rounded-2xl py-2.5 px-3 flex items-center justify-center gap-1.5">
-                  <Gem className="w-4 h-4 text-sky-500" />
-                  <span className="font-mono-num font-extrabold text-sm text-slate-900">
-                    +{boss.gemReward}
-                  </span>
-                  <span className="text-[10px] font-bold text-slate-500">GEMS</span>
+              <div className="w-full grid grid-cols-3 gap-1.5 my-0.5">
+                <div className="glass-pill rounded-2xl py-2 px-2 flex flex-col items-center justify-center">
+                  <div className="flex items-center gap-1">
+                    <Gem className="w-3.5 h-3.5 text-sky-500" />
+                    <span className="font-mono-num font-extrabold text-xs text-slate-900">
+                      +{boss.gemReward}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-bold text-slate-500 mt-0.5">GEMS</span>
                 </div>
-                <div className="glass-pill rounded-2xl py-2.5 px-3 flex items-center justify-center gap-1.5">
-                  <Heart className="w-4 h-4 text-rose-500 fill-rose-400" />
-                  <span className="font-mono-num font-extrabold text-sm text-slate-900">
-                    +{boss.affectionReward}
-                  </span>
-                  <span className="text-[10px] font-bold text-slate-500">BOND XP</span>
+                <div className="glass-pill rounded-2xl py-2 px-2 flex flex-col items-center justify-center">
+                  <div className="flex items-center gap-1">
+                    <Cpu className="w-3.5 h-3.5 text-violet-600" />
+                    <span className="font-mono-num font-extrabold text-xs text-slate-900">
+                      +{boss.coreReward}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-bold text-slate-500 mt-0.5">CORES</span>
+                </div>
+                <div className="glass-pill rounded-2xl py-2 px-2 flex flex-col items-center justify-center">
+                  <div className="flex items-center gap-1">
+                    <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-400" />
+                    <span className="font-mono-num font-extrabold text-xs text-slate-900">
+                      +{boss.affectionReward}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-bold text-slate-500 mt-0.5">BOND XP</span>
                 </div>
               </div>
 

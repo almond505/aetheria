@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowUp,
   Check,
   ChevronLeft,
   ChevronRight,
+  Cpu,
   Eye,
   EyeOff,
+  Gem,
   Heart,
   Image as ImageIcon,
   Lock,
@@ -23,10 +26,12 @@ import {
   getAffectionRequiredXp,
   getBackgroundById,
   getCharacterById,
+  getCharacterLevelUpCost,
   getCharacterStats,
+  getEffectiveWeaponAtk,
   getSkinById,
   getSkinsForCharacter,
-  getWeaponById,
+  getWeaponLevelUpCost,
   Rarity,
   SKINS,
   TouchZone,
@@ -68,6 +73,7 @@ const MOTES = Array.from({ length: 10 }, (_, i) => ({
 }));
 
 export const Lounge: React.FC = () => {
+  const aetherCores = useGameStore((s) => s.aetherCores);
   const activeCharacterId = useGameStore((s) => s.activeCharacterId);
   const activeBackgroundId = useGameStore((s) => s.activeBackgroundId);
   const ownedCharacters = useGameStore((s) => s.ownedCharacters);
@@ -83,10 +89,13 @@ export const Lounge: React.FC = () => {
   const equipSkin = useGameStore((s) => s.equipSkin);
   const setPreviewSkinId = useGameStore((s) => s.setPreviewSkinId);
   const equipWeapon = useGameStore((s) => s.equipWeapon);
+  const levelUpCharacter = useGameStore((s) => s.levelUpCharacter);
+  const levelUpWeapon = useGameStore((s) => s.levelUpWeapon);
   const setActiveBackground = useGameStore((s) => s.setActiveBackground);
   const interactLounge = useGameStore((s) => s.interactLounge);
   const clearRequestedLoungeDrawer = useGameStore((s) => s.clearRequestedLoungeDrawer);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
+  const setShopOpen = useGameStore((s) => s.setShopOpen);
 
   const [drawerTab, setDrawerTab] = useState<LoungeDrawerTab>(null);
   const [lockedPreviewCharId, setLockedPreviewCharId] = useState<string | null>(null);
@@ -98,8 +107,23 @@ export const Lounge: React.FC = () => {
     leveledUp: boolean;
     newLevel: number;
   } | null>(null);
+  const [bondToast, setBondToast] = useState<{
+    level: number;
+    gems: number;
+    cores: number;
+    isMilestone: boolean;
+  } | null>(null);
+  const bondToastTimerRef = useRef<number | null>(null);
   const [cleanSubtitle, setCleanSubtitle] = useState<string | null>(null);
   const cleanSubtitleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (bondToastTimerRef.current) {
+        window.clearTimeout(bondToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Clean view zoom & pan
   const [zoom, setZoom] = useState<1 | 1.35 | 1.75>(1);
@@ -167,25 +191,23 @@ export const Lounge: React.FC = () => {
     getSkinsForCharacter(displayChar.id)[0] ??
     SKINS[0];
 
-  const equippedWeapon = ownedChar ? getWeaponById(ownedChar.equippedWeaponId) : undefined;
-  const isSyncWeapon = Boolean(
-    equippedWeapon && equippedWeapon.syncCharacterId === activeChar.id
-  );
   const activeStats = useMemo(() => {
     const weaponId = ownedChar?.equippedWeaponId ?? activeChar.signatureWeaponId;
-    const weaponOc = ownedWeapons[weaponId]?.overclock ?? 1;
+    const weaponState = ownedWeapons[weaponId];
     return getCharacterStats(
       activeChar.id,
       ownedChar?.resonance ?? 1,
       ownedChar?.affectionLevel ?? 1,
       weaponId,
-      weaponOc,
-      combatShardBonus
+      weaponState?.overclock ?? 1,
+      combatShardBonus,
+      ownedChar?.level ?? 1,
+      weaponState?.level ?? 1
     );
   }, [activeChar.id, activeChar.signatureWeaponId, ownedChar, ownedWeapons, combatShardBonus]);
 
-  const affectionLevel = ownedChar?.affectionLevel ?? 1;
-  const affectionXp = ownedChar?.affectionXp ?? 0;
+  const affectionLevel = displayOwnedChar?.affectionLevel ?? 1;
+  const affectionXp = displayOwnedChar?.affectionXp ?? 0;
   const requiredXp = getAffectionRequiredXp(affectionLevel);
   const affectionPct = Math.min(100, Math.round((affectionXp / Math.max(1, requiredXp)) * 100));
 
@@ -196,6 +218,50 @@ export const Lounge: React.FC = () => {
         (s) => ownedSkins.includes(s.id) && !ownedCharacters[s.characterId]
       ),
     [ownedSkins, ownedCharacters]
+  );
+
+  const statSummaryBar = (
+    <div className="rounded-2xl p-2.5 bg-slate-900 text-white flex items-center justify-between gap-2 shadow-sm">
+      <div className="flex items-center gap-3">
+        <div>
+          <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">LV</div>
+          <div className="font-mono-num text-xs font-extrabold text-white">
+            {ownedChar?.level ?? 1}
+          </div>
+        </div>
+        <div>
+          <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">ATK</div>
+          <div className="font-mono-num text-xs font-extrabold text-sky-300">
+            {activeStats.atk}
+          </div>
+        </div>
+        <div>
+          <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">MAX HP</div>
+          <div className="font-mono-num text-xs font-extrabold text-emerald-300">
+            {activeStats.maxHp}
+          </div>
+        </div>
+        <div>
+          <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">CRIT%</div>
+          <div className="font-mono-num text-xs font-extrabold text-amber-300">
+            {Math.round(activeStats.critRate * 100)}%
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
+        {activeStats.isSync && (
+          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500 text-white">
+            SYNC +{activeStats.syncBonusPct}%
+          </span>
+        )}
+        {activeStats.affectionBonusPct > 0 && (
+          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40">
+            BOND +{activeStats.affectionBonusPct}%
+            {activeStats.bondCritBonusPct > 0 ? ` · +${activeStats.bondCritBonusPct}% CRIT` : ''}
+          </span>
+        )}
+      </div>
+    </div>
   );
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -295,6 +361,17 @@ export const Lounge: React.FC = () => {
     const res = interactLounge(displayChar.id, zone);
     sfx.playHeart();
     setDialogue(res);
+    if (res.leveledUp) {
+      sfx.playGemClaim();
+      setBondToast({
+        level: res.newLevel,
+        gems: res.gemsAwarded,
+        cores: res.coresAwarded,
+        isMilestone: res.hitMilestone,
+      });
+      if (bondToastTimerRef.current) window.clearTimeout(bondToastTimerRef.current);
+      bondToastTimerRef.current = window.setTimeout(() => setBondToast(null), 3400);
+    }
     if (cleanView) {
       setCleanSubtitle(res.line);
       if (cleanSubtitleTimerRef.current) window.clearTimeout(cleanSubtitleTimerRef.current);
@@ -485,17 +562,17 @@ export const Lounge: React.FC = () => {
             type="button"
             aria-label="Previous character"
             onClick={() => handleCycleCharacter(-1)}
-            className="absolute left-2 top-[44%] -translate-y-1/2 z-30 w-8 h-12 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-90 transition opacity-80 hover:opacity-100"
+            className="absolute left-2 top-[44%] -translate-y-1/2 z-30 w-9 h-14 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-90 transition opacity-85 hover:opacity-100"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
           <button
             type="button"
             aria-label="Next character"
             onClick={() => handleCycleCharacter(1)}
-            className="absolute right-2 top-[44%] -translate-y-1/2 z-30 w-8 h-12 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-90 transition opacity-80 hover:opacity-100"
+            className="absolute right-2 top-[44%] -translate-y-1/2 z-30 w-9 h-14 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-90 transition opacity-85 hover:opacity-100"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         </>
       )}
@@ -527,7 +604,41 @@ export const Lounge: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Top-Right HUD: Clean View Toggle + Equipped Weapon Badge */}
+      {/* Bond Level-Up Reward Toast */}
+      <AnimatePresence>
+        {!cleanView && bondToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.94 }}
+            className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-40 rounded-2xl px-3.5 py-2 glass-panel-strong border flex flex-col items-center text-center shadow-lg max-w-[290px] ${
+              bondToast.isMilestone
+                ? 'border-amber-400/80 ring-1 ring-amber-400/50'
+                : 'border-rose-300/80'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-[10px] font-extrabold tracking-[0.16em] uppercase text-rose-600">
+              <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
+              <span>
+                {bondToast.isMilestone
+                  ? `MILESTONE BOND LV.${bondToast.level}!`
+                  : `BOND LV.${bondToast.level} REACHED!`}
+              </span>
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 text-[11px] font-mono-num font-bold text-slate-800 whitespace-nowrap">
+              <span className="text-sky-600">+{bondToast.gems} Gems</span>
+              <span>·</span>
+              <span className="text-violet-600">+{bondToast.cores} Cores</span>
+              <span>·</span>
+              <span className="text-emerald-600">
+                +3% ATK/HP{bondToast.isMilestone ? ' +1% CRIT' : ''}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Top-Right HUD: Clean View Toggle Only */}
       {!cleanView && (
         <div className="absolute top-3 right-3 z-30 flex flex-col items-end gap-2">
           <button
@@ -538,42 +649,11 @@ export const Lounge: React.FC = () => {
               setDrawerTab(null);
               setCleanView(true);
             }}
-            className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
+            className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-950 active:scale-95 transition"
           >
-            <Eye className="w-3.5 h-3.5 text-sky-500" />
+            <Eye className="w-4 h-4 text-sky-500" />
             <span>Clean</span>
           </button>
-
-          {equippedWeapon && (
-            <button
-              type="button"
-              onClick={() => toggleDrawer('equip')}
-              className={`glass-panel rounded-2xl p-1.5 pr-2.5 flex items-center gap-2 transition active:scale-95 ${
-                isSyncWeapon
-                  ? 'ring-1 ring-sky-400/70 shadow-[0_0_16px_rgba(14,165,233,0.28)]'
-                  : ''
-              }`}
-            >
-              <div className="w-9 h-9 rounded-xl bg-slate-900/90 flex items-center justify-center p-1 shrink-0">
-                <WeaponArt id={equippedWeapon.id} animated className="w-full h-full" />
-              </div>
-              <div className="text-left max-w-[104px]">
-                <div className="flex items-center gap-1">
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
-                    EQUIP
-                  </span>
-                  {isSyncWeapon && (
-                    <span className="text-[8px] font-extrabold uppercase tracking-wider px-1 py-0.2 rounded bg-sky-500 text-white">
-                      SYNC
-                    </span>
-                  )}
-                </div>
-                <div className="text-[11px] font-bold text-slate-900 truncate">
-                  {equippedWeapon.name}
-                </div>
-              </div>
-            </button>
-          )}
         </div>
       )}
 
@@ -647,7 +727,7 @@ export const Lounge: React.FC = () => {
         <motion.div
           animate={{ bottom: drawerTab ? '57.5%' : '54px' }}
           transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-          className="absolute left-3 z-40 flex flex-col items-start gap-1.5 pointer-events-none"
+          className="absolute left-3 z-40 flex flex-col items-start gap-2 pointer-events-none"
         >
           {(
             [
@@ -667,15 +747,15 @@ export const Lounge: React.FC = () => {
                 aria-label={btn.label}
                 onClick={() => toggleDrawer(btn.id)}
                 transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                className={`pointer-events-auto h-9 rounded-full flex items-center justify-center transition-colors active:scale-95 ${
+                className={`pointer-events-auto h-11 rounded-full flex items-center justify-center transition-colors active:scale-95 ${
                   active
-                    ? 'px-3 gap-1.5 bg-slate-900 dark:bg-sky-500 text-white shadow-md'
-                    : 'w-9 glass-pill text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
+                    ? 'px-3.5 gap-2 bg-slate-900 text-white shadow-md'
+                    : 'w-11 glass-pill text-slate-700 hover:text-slate-950'
                 }`}
               >
                 <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-sky-400 dark:text-white' : 'text-sky-600 dark:text-sky-400'
+                  className={`w-5 h-5 shrink-0 ${
+                    active ? 'text-sky-400' : 'text-sky-600'
                   }`}
                 />
                 {active && (
@@ -683,7 +763,7 @@ export const Lounge: React.FC = () => {
                     initial={{ opacity: 0, width: 0 }}
                     animate={{ opacity: 1, width: 'auto' }}
                     exit={{ opacity: 0, width: 0 }}
-                    className="text-[10px] font-extrabold tracking-wider whitespace-nowrap overflow-hidden"
+                    className="text-[11px] font-extrabold tracking-wider whitespace-nowrap overflow-hidden"
                   >
                     {btn.label}
                   </motion.span>
@@ -696,7 +776,7 @@ export const Lounge: React.FC = () => {
 
       {/* Ultra-Translucent Dialogue Box (tucked beside vertical icon stack above nav bar) */}
       {!cleanView && (
-        <div className="absolute left-[58px] right-3 bottom-[54px] z-30 pointer-events-none">
+        <div className="absolute left-[66px] right-3 bottom-[54px] z-30 pointer-events-none">
           <AnimatePresence>
             {!drawerTab && (
               <motion.div
@@ -781,120 +861,175 @@ export const Lounge: React.FC = () => {
             className="absolute inset-x-0 bottom-0 h-[56%] z-40 glass-panel-strong rounded-t-3xl border-t border-white dark:border-slate-700/80 flex flex-col overflow-hidden pb-[54px]"
           >
             {/* Drawer Header */}
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/70 shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-4 rounded-full bg-sky-500" />
-                <span className="font-display text-xs font-extrabold tracking-widest uppercase text-slate-800">
-                  {drawerTab === 'character' && 'Select Heroine'}
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/70 shrink-0 gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-1.5 h-4 rounded-full bg-sky-500 shrink-0" />
+                <span className="font-display text-xs font-extrabold tracking-widest uppercase text-slate-800 truncate">
+                  {drawerTab === 'character' && 'Select & Level Up'}
                   {drawerTab === 'skins' && `Wardrobe · ${displayChar.name}`}
-                  {drawerTab === 'equip' && 'Armory & Sync'}
+                  {drawerTab === 'equip' && 'Armory & Upgrade'}
                   {drawerTab === 'bg' && 'Lounge Backdrop'}
                 </span>
               </div>
-              <button
-                type="button"
-                aria-label="Close drawer"
-                onClick={() => {
-                  sfx.playTap();
-                  setDrawerTab(null);
-                }}
-                className="w-7 h-7 rounded-full bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {(drawerTab === 'character' || drawerTab === 'equip') && (
+                  <div className="glass-pill rounded-full px-2.5 py-1 flex items-center gap-1 border border-violet-300/60">
+                    <Cpu className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                    <span className="font-mono-num text-[11px] font-extrabold text-slate-900">
+                      {aetherCores.toLocaleString()}
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-500 uppercase">CORES</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close drawer"
+                  onClick={() => {
+                    sfx.playTap();
+                    setDrawerTab(null);
+                  }}
+                  className="w-7 h-7 rounded-full bg-slate-200/70 hover:bg-slate-300/70 flex items-center justify-center text-slate-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* Drawer Body */}
             <div className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-1.5">
-              {drawerTab === 'character' &&
-                CHARACTERS.map((char) => {
-                  const owned = ownedCharacters[char.id];
-                  const isSelected = displayChar.id === char.id;
-                  const thumbSkin = owned
-                    ? getSkinById(owned.equippedSkinId)
-                    : getSkinsForCharacter(char.id)[0];
+              {drawerTab === 'character' && (
+                <>
+                  {statSummaryBar}
 
-                  return (
-                    <div
-                      key={char.id}
-                      onClick={() => {
-                        sfx.playTap();
-                        setPreviewSkinId(null);
-                        if (owned) {
-                          setLockedPreviewCharId(null);
-                          setActiveCharacter(char.id);
-                        } else {
-                          setLockedPreviewCharId(char.id);
-                        }
-                      }}
-                      className={`rounded-2xl p-2 border flex items-center justify-between gap-2.5 transition cursor-pointer ${
-                        isSelected
-                          ? 'bg-sky-50/90 dark:bg-sky-950/75 border-sky-400/70 dark:border-sky-400/60 shadow-sm'
-                          : owned
-                          ? 'bg-white/75 border-white hover:bg-white dark:bg-slate-900/75 dark:border-slate-700/75 dark:hover:bg-slate-800/90'
-                          : 'bg-slate-100/70 border-slate-200/80 dark:bg-slate-900/50 dark:border-slate-800 opacity-85'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 overflow-hidden shrink-0 flex items-end justify-center">
-                          {thumbSkin ? (
-                            <img
-                              src={thumbSkin.image}
-                              alt={char.name}
-                              className="h-full w-auto object-contain"
-                            />
-                          ) : (
-                            <User className="w-5 h-5 text-slate-400 m-auto" />
-                          )}
+                  {CHARACTERS.map((char) => {
+                    const owned = ownedCharacters[char.id];
+                    const isSelected = displayChar.id === char.id;
+                    const thumbSkin = owned
+                      ? getSkinById(owned.equippedSkinId)
+                      : getSkinsForCharacter(char.id)[0];
+                    const charLvl = owned?.level ?? 1;
+                    const lvlCost = getCharacterLevelUpCost(charLvl);
+                    const useGemsFallback = aetherCores < lvlCost.cores;
+
+                    return (
+                      <div
+                        key={char.id}
+                        onClick={() => {
+                          sfx.playTap();
+                          setPreviewSkinId(null);
+                          if (owned) {
+                            setLockedPreviewCharId(null);
+                            setActiveCharacter(char.id);
+                          } else {
+                            setLockedPreviewCharId(char.id);
+                          }
+                        }}
+                        className={`rounded-2xl p-2 border flex items-center justify-between gap-2 transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-sky-50/90 border-sky-400/70 shadow-sm'
+                            : owned
+                            ? 'bg-white/75 border-white hover:bg-white'
+                            : 'bg-slate-100/70 border-slate-200/80 opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-slate-200/70 overflow-hidden shrink-0 flex items-end justify-center">
+                            {thumbSkin ? (
+                              <img
+                                src={thumbSkin.image}
+                                alt={char.name}
+                                className="h-full w-auto object-contain"
+                              />
+                            ) : (
+                              <User className="w-5 h-5 text-slate-400 m-auto" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-display text-sm font-extrabold text-slate-900 truncate">
+                                {char.name}
+                              </span>
+                              {owned && (
+                                <span className="font-mono-num text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-slate-900 text-white">
+                                  LV.{charLvl}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded border ${
+                                  ELEMENT_PILL_STYLE[char.element]
+                                }`}
+                              >
+                                {char.element}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {owned
+                                ? `Bond Lv.${owned.affectionLevel} · R${owned.resonance}`
+                                : `${char.title} · Locked`}
+                            </div>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-display text-sm font-extrabold text-slate-900 truncate">
-                              {char.name}
-                            </span>
-                            <span
-                              className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded border ${
-                                ELEMENT_PILL_STYLE[char.element]
+
+                        {owned ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const res = levelUpCharacter(char.id);
+                                if (res.ok) {
+                                  sfx.playGemClaim();
+                                } else {
+                                  sfx.playTap();
+                                  setShopOpen(true);
+                                }
+                              }}
+                              className={`px-2 py-1 rounded-full text-[10px] font-extrabold flex items-center gap-1 active:scale-95 transition border ${
+                                useGemsFallback
+                                  ? 'bg-sky-500/15 text-sky-700 border-sky-400/50 hover:bg-sky-500/25'
+                                  : 'bg-violet-500/15 text-violet-700 border-violet-400/50 hover:bg-violet-500/25'
                               }`}
                             >
-                              {char.element}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {owned
-                              ? `Bond Lv.${owned.affectionLevel} · Resonance R${owned.resonance}`
-                              : `${char.title} · Locked`}
-                          </div>
-                        </div>
-                      </div>
+                              <ArrowUp className="w-3 h-3" />
+                              {useGemsFallback ? (
+                                <Gem className="w-3 h-3 text-sky-500" />
+                              ) : (
+                                <Cpu className="w-3 h-3 text-violet-600" />
+                              )}
+                              <span className="font-mono-num">
+                                {useGemsFallback ? lvlCost.gemFallback : lvlCost.cores}
+                              </span>
+                            </button>
 
-                      {owned ? (
-                        isSelected ? (
-                          <span className="px-2.5 py-1 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center gap-1 shrink-0">
-                            <Check className="w-3 h-3" /> Active
-                          </span>
+                            {isSelected ? (
+                              <span className="px-2 py-1 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center gap-1">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            ) : (
+                              <span className="px-2 py-1 rounded-full bg-slate-900/10 text-slate-700 text-[10px] font-bold">
+                                Select
+                              </span>
+                            )}
+                          </div>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-slate-900/10 dark:bg-slate-800 text-slate-700 dark:text-slate-200 dark:border dark:border-slate-700 text-[10px] font-bold shrink-0">
-                            Select
-                          </span>
-                        )
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            sfx.playTap();
-                            setDrawerTab(null);
-                            setActiveTab('recruit');
-                          }}
-                          className="px-2.5 py-1 rounded-full bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-[10px] font-bold flex items-center gap-1 shrink-0"
-                        >
-                          <Lock className="w-3 h-3" /> Recruit
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sfx.playTap();
+                              setDrawerTab(null);
+                              setActiveTab('recruit');
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center gap-1 shrink-0"
+                          >
+                            <Lock className="w-3 h-3" /> Recruit
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
 
               {drawerTab === 'skins' && (
                 <>
@@ -1050,50 +1185,14 @@ export const Lounge: React.FC = () => {
 
               {drawerTab === 'equip' && (
                 <>
-                  {/* Live Combat Stat Summary Bar */}
-                  <div className="rounded-2xl p-2.5 bg-slate-900 dark:bg-slate-950/95 dark:border dark:border-slate-700/80 text-white flex items-center justify-between gap-2 shadow-sm">
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">
-                          ATK
-                        </div>
-                        <div className="font-mono-num text-xs font-extrabold text-sky-300">
-                          {activeStats.atk}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">
-                          MAX HP
-                        </div>
-                        <div className="font-mono-num text-xs font-extrabold text-emerald-300">
-                          {activeStats.maxHp}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">
-                          CRIT%
-                        </div>
-                        <div className="font-mono-num text-xs font-extrabold text-amber-300">
-                          {Math.round(activeStats.critRate * 100)}%
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {activeStats.isSync && (
-                        <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500 text-white">
-                          SYNC +{activeStats.syncBonusPct}%
-                        </span>
-                      )}
-                      {activeStats.affectionBonusPct > 0 && (
-                        <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40">
-                          BOND +{activeStats.affectionBonusPct}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  {statSummaryBar}
 
                   {WEAPONS.filter((w) => ownedWeapons[w.id]).map((w) => {
                     const wState = ownedWeapons[w.id];
+                    const wLevel = wState.level ?? 1;
+                    const effectiveAtk = getEffectiveWeaponAtk(w, wState.overclock, wLevel);
+                    const wCost = getWeaponLevelUpCost(wLevel, w.rarity);
+                    const useGemsFallback = aetherCores < wCost.cores;
                     const isEquipped = ownedChar?.equippedWeaponId === w.id;
                     const isSync = w.syncCharacterId === activeChar.id;
 
@@ -1104,10 +1203,10 @@ export const Lounge: React.FC = () => {
                           sfx.playTap();
                           equipWeapon(activeChar.id, w.id);
                         }}
-                        className={`rounded-2xl p-2.5 border flex items-center justify-between gap-2.5 cursor-pointer transition ${
+                        className={`rounded-2xl p-2 border flex items-center justify-between gap-2 cursor-pointer transition ${
                           isEquipped
-                            ? 'bg-sky-50/90 dark:bg-sky-950/75 border-sky-400/70 dark:border-sky-400/60'
-                            : 'bg-white/75 border-white hover:bg-white dark:bg-slate-900/75 dark:border-slate-700/75 dark:hover:bg-slate-800/90'
+                            ? 'bg-sky-50/90 border-sky-400/70'
+                            : 'bg-white/75 border-white hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -1115,38 +1214,72 @@ export const Lounge: React.FC = () => {
                             <WeaponArt id={w.id} className="w-full h-full" />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1">
                               <span className="font-display text-xs font-extrabold text-slate-900 truncate">
                                 {w.name}
                               </span>
+                              <span className="font-mono-num text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-slate-900 text-white shrink-0">
+                                LV.{wLevel}
+                              </span>
                               <span
-                                className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded border ${
+                                className={`text-[9px] font-extrabold px-1 py-0.2 rounded border shrink-0 ${
                                   RARITY_BADGE_STYLE[w.rarity]
                                 }`}
                               >
                                 {w.rarity}
                               </span>
                               {isSync && (
-                                <span className="text-[8px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-sky-500 text-white">
+                                <span className="text-[8px] font-extrabold uppercase px-1 py-0.2 rounded bg-sky-500 text-white shrink-0">
                                   SYNC
                                 </span>
                               )}
                             </div>
                             <div className="font-mono-num text-[10px] text-slate-500">
-                              O{wState.overclock} · ATK +{w.atkBonus} · CRIT +{Math.round(w.critBonus * 100)}%
+                              O{wState.overclock} · ATK +{effectiveAtk} · CRIT +{Math.round(w.critBonus * 100)}%
                             </div>
                           </div>
                         </div>
 
-                        {isEquipped ? (
-                          <span className="px-2.5 py-1 rounded-full bg-sky-500 text-white text-[10px] font-bold shrink-0">
-                            Equipped
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-slate-900 dark:bg-slate-700 text-white text-[10px] font-bold shrink-0">
-                            Equip
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const res = levelUpWeapon(w.id);
+                              if (res.ok) {
+                                sfx.playGemClaim();
+                              } else {
+                                sfx.playTap();
+                                setShopOpen(true);
+                              }
+                            }}
+                            className={`px-2 py-1 rounded-full text-[10px] font-extrabold flex items-center gap-1 active:scale-95 transition border ${
+                              useGemsFallback
+                                ? 'bg-sky-500/15 text-sky-700 border-sky-400/50 hover:bg-sky-500/25'
+                                : 'bg-violet-500/15 text-violet-700 border-violet-400/50 hover:bg-violet-500/25'
+                            }`}
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                            {useGemsFallback ? (
+                              <Gem className="w-3 h-3 text-sky-500" />
+                            ) : (
+                              <Cpu className="w-3 h-3 text-violet-600" />
+                            )}
+                            <span className="font-mono-num">
+                              {useGemsFallback ? wCost.gemFallback : wCost.cores}
+                            </span>
+                          </button>
+
+                          {isEquipped ? (
+                            <span className="px-2 py-1 rounded-full bg-sky-500 text-white text-[10px] font-bold">
+                              Equipped
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 rounded-full bg-slate-900 text-white text-[10px] font-bold">
+                              Equip
+                            </span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

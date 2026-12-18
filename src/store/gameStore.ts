@@ -11,9 +11,13 @@ import {
   SKINS,
   WEAPONS,
   getAffectionRequiredXp,
+  getBondLevelUpReward,
   getCharacterById,
+  getCharacterLevelUpCost,
   getLoungeDialogue,
   getSkinById,
+  getWeaponById,
+  getWeaponLevelUpCost,
 } from '../data/roster';
 import { sfx } from '../utils/sfx';
 
@@ -21,6 +25,7 @@ export type TabId = 'lounge' | 'recruit' | 'battle';
 export type LoungeDrawerTab = 'character' | 'skins' | 'equip' | 'bg' | null;
 
 export interface OwnedCharacterState {
+  level: number;
   resonance: number;
   affectionXp: number;
   affectionLevel: number;
@@ -29,6 +34,7 @@ export interface OwnedCharacterState {
 }
 
 export interface OwnedWeaponState {
+  level: number;
   overclock: number;
 }
 
@@ -48,6 +54,7 @@ export interface PullResult {
 
 export interface GameState {
   gems: number;
+  aetherCores: number;
   activeTab: TabId;
   shopOpen: boolean;
   cleanView: boolean;
@@ -78,15 +85,32 @@ export interface GameState {
   interactLounge: (
     charId: string,
     zone: TouchZone
-  ) => { line: string; leveledUp: boolean; newLevel: number };
+  ) => {
+    line: string;
+    leveledUp: boolean;
+    newLevel: number;
+    gemsAwarded: number;
+    coresAwarded: number;
+    hitMilestone: boolean;
+  };
   setActiveCharacter: (charId: string) => void;
   equipSkin: (charId: string, skinId: string) => void;
   setPreviewSkinId: (skinId: string | null) => void;
   equipWeapon: (charId: string, weaponId: string) => void;
+  levelUpCharacter: (charId: string) => {
+    ok: boolean;
+    usedGems: boolean;
+    newLevel?: number;
+  };
+  levelUpWeapon: (weaponId: string) => {
+    ok: boolean;
+    usedGems: boolean;
+    newLevel?: number;
+  };
   setActiveBackground: (bgId: string) => void;
   setBattleBoss: (index: number) => void;
   incrementBossLevel: (bossId: string) => void;
-  grantBattleReward: (gems: number, affectionXp: number) => void;
+  grantBattleReward: (gems: number, affectionXp: number, cores?: number) => void;
   openLoungeDrawer: (tab: LoungeDrawerTab) => void;
   clearRequestedLoungeDrawer: () => void;
   exportSaveData: () => string;
@@ -116,25 +140,38 @@ function pickRandom<T>(arr: T[]): T {
 function applyAffectionXp(
   charState: OwnedCharacterState,
   xpGain: number
-): { nextState: OwnedCharacterState; leveledUp: boolean; newLevel: number } {
-  let level = charState.affectionLevel;
-  let xp = charState.affectionXp + xpGain;
+): {
+  nextState: OwnedCharacterState;
+  leveledUp: boolean;
+  newLevel: number;
+  gemsAwarded: number;
+  coresAwarded: number;
+  hitMilestone: boolean;
+} {
+  let level = Math.max(1, charState.affectionLevel);
+  let xp = charState.affectionXp + Math.max(0, xpGain);
   let leveledUp = false;
+  let gemsAwarded = 0;
+  let coresAwarded = 0;
+  let hitMilestone = false;
+  let guard = 0;
 
-  while (level < 10) {
+  while (guard < 500) {
     const req = getAffectionRequiredXp(level);
     if (xp >= req) {
       xp -= req;
       level += 1;
       leveledUp = true;
+      guard += 1;
+      const reward = getBondLevelUpReward(level);
+      gemsAwarded += reward.gems;
+      coresAwarded += reward.cores;
+      if (reward.isMilestone) {
+        hitMilestone = true;
+      }
     } else {
       break;
     }
-  }
-
-  if (level >= 10) {
-    level = 10;
-    xp = Math.min(xp, getAffectionRequiredXp(10));
   }
 
   return {
@@ -145,6 +182,9 @@ function applyAffectionXp(
     },
     leveledUp,
     newLevel: level,
+    gemsAwarded,
+    coresAwarded,
+    hitMilestone,
   };
 }
 
@@ -164,6 +204,7 @@ function getDefaultBossLevels(): Record<string, number> {
 
 const DEFAULT_PERSISTED_STATE = {
   gems: 1600,
+  aetherCores: 60,
   activeTab: 'lounge' as TabId,
   soundMuted: false,
   darkMode: false,
@@ -171,6 +212,7 @@ const DEFAULT_PERSISTED_STATE = {
   activeBackgroundId: 'bg_penthouse',
   ownedCharacters: {
     seraphina: {
+      level: 1,
       resonance: 1,
       affectionXp: 0,
       affectionLevel: 1,
@@ -180,7 +222,7 @@ const DEFAULT_PERSISTED_STATE = {
   } as Record<string, OwnedCharacterState>,
   ownedSkins: ['seraphina_base'],
   ownedWeapons: {
-    w_cryo_r: { overclock: 1 },
+    w_cryo_r: { level: 1, overclock: 1 },
   } as Record<string, OwnedWeaponState>,
   pity: {
     characters: 0,
@@ -200,6 +242,7 @@ const DEFAULT_PERSISTED_STATE = {
 function getPersistedSnapshot(state: GameState) {
   return {
     gems: state.gems,
+    aetherCores: state.aetherCores,
     activeTab: state.activeTab,
     soundMuted: state.soundMuted,
     darkMode: state.darkMode,
@@ -220,6 +263,7 @@ export const useGameStore = create<GameState>()(
   persist(
     (set, get) => ({
       gems: 1600,
+      aetherCores: 60,
       activeTab: 'lounge',
       shopOpen: false,
       cleanView: false,
@@ -230,6 +274,7 @@ export const useGameStore = create<GameState>()(
       activeBackgroundId: 'bg_penthouse',
       ownedCharacters: {
         seraphina: {
+          level: 1,
           resonance: 1,
           affectionXp: 0,
           affectionLevel: 1,
@@ -239,7 +284,7 @@ export const useGameStore = create<GameState>()(
       },
       ownedSkins: ['seraphina_base'],
       ownedWeapons: {
-        w_cryo_r: { overclock: 1 },
+        w_cryo_r: { level: 1, overclock: 1 },
       },
       pity: { ...DEFAULT_PERSISTED_STATE.pity },
       srPity: { ...DEFAULT_PERSISTED_STATE.srPity },
@@ -275,6 +320,7 @@ export const useGameStore = create<GameState>()(
         if (state.gems < totalCost) return [];
 
         let nextGems = state.gems - totalCost;
+        let nextCores = state.aetherCores;
         let nextPity = state.pity[banner] ?? 0;
         let nextSrPity = state.srPity?.[banner] ?? 0;
         let nextCombatShardBonus = state.combatShardBonus;
@@ -318,13 +364,16 @@ export const useGameStore = create<GameState>()(
             nextPity = 0;
             nextSrPity = 0;
             gotSrOrHigher = true;
+            nextCores += 30;
           } else if (rarity === 'SR') {
             nextPity += 1;
             nextSrPity = 0;
             gotSrOrHigher = true;
+            nextCores += 15;
           } else {
             nextPity += 1;
             nextSrPity += 1;
+            nextCores += 5;
           }
 
           if (banner === 'characters') {
@@ -337,6 +386,7 @@ export const useGameStore = create<GameState>()(
               if (!existing) {
                 const starterWeapon = getDefaultStarterWeapon(char.element);
                 nextOwnedCharacters[char.id] = {
+                  level: 1,
                   resonance: 1,
                   affectionXp: 0,
                   affectionLevel: 1,
@@ -347,7 +397,7 @@ export const useGameStore = create<GameState>()(
                   nextOwnedSkins.push(baseSkinId);
                 }
                 if (!nextOwnedWeapons[starterWeapon]) {
-                  nextOwnedWeapons[starterWeapon] = { overclock: 1 };
+                  nextOwnedWeapons[starterWeapon] = { level: 1, overclock: 1 };
                 }
                 results.push({
                   id: char.id,
@@ -403,11 +453,11 @@ export const useGameStore = create<GameState>()(
                 let isNew = false;
                 let dupeNote: string | undefined;
                 if (!existingW) {
-                  nextOwnedWeapons[weapon.id] = { overclock: 1 };
+                  nextOwnedWeapons[weapon.id] = { level: 1, overclock: 1 };
                   isNew = true;
                 } else if (existingW.overclock < 5) {
                   const nextOc = existingW.overclock + 1;
-                  nextOwnedWeapons[weapon.id] = { overclock: nextOc };
+                  nextOwnedWeapons[weapon.id] = { ...existingW, overclock: nextOc };
                   dupeNote = `Overclock O${nextOc}`;
                 } else {
                   nextGems += 120;
@@ -430,7 +480,10 @@ export const useGameStore = create<GameState>()(
                 : 'seraphina';
               const targetState = nextOwnedCharacters[targetCharId];
               if (targetState) {
-                nextOwnedCharacters[targetCharId] = applyAffectionXp(targetState, 45).nextState;
+                const affRes = applyAffectionXp(targetState, 45);
+                nextOwnedCharacters[targetCharId] = affRes.nextState;
+                nextGems += affRes.gemsAwarded;
+                nextCores += affRes.coresAwarded;
               }
               results.push({
                 id: giftDef.id,
@@ -480,7 +533,10 @@ export const useGameStore = create<GameState>()(
                   : 'seraphina';
                 const targetState = nextOwnedCharacters[targetCharId];
                 if (targetState) {
-                  nextOwnedCharacters[targetCharId] = applyAffectionXp(targetState, 120).nextState;
+                  const affRes = applyAffectionXp(targetState, 120);
+                  nextOwnedCharacters[targetCharId] = affRes.nextState;
+                  nextGems += affRes.gemsAwarded;
+                  nextCores += affRes.coresAwarded;
                 }
                 nextGems += 320;
                 results.push({
@@ -501,7 +557,10 @@ export const useGameStore = create<GameState>()(
                 : 'seraphina';
               const targetState = nextOwnedCharacters[targetCharId];
               if (targetState) {
-                nextOwnedCharacters[targetCharId] = applyAffectionXp(targetState, 45).nextState;
+                const affRes = applyAffectionXp(targetState, 45);
+                nextOwnedCharacters[targetCharId] = affRes.nextState;
+                nextGems += affRes.gemsAwarded;
+                nextCores += affRes.coresAwarded;
               }
               results.push({
                 id: giftDef.id,
@@ -524,11 +583,11 @@ export const useGameStore = create<GameState>()(
             let dupeNote: string | undefined;
 
             if (!existingW) {
-              nextOwnedWeapons[weapon.id] = { overclock: 1 };
+              nextOwnedWeapons[weapon.id] = { level: 1, overclock: 1 };
               isNew = true;
             } else if (existingW.overclock < 5) {
               const nextOc = existingW.overclock + 1;
-              nextOwnedWeapons[weapon.id] = { overclock: nextOc };
+              nextOwnedWeapons[weapon.id] = { ...existingW, overclock: nextOc };
               dupeNote = `Overclock O${nextOc} (+10% Weapon ATK)`;
             } else {
               const refund = rarity === 'SSR' ? 320 : rarity === 'SR' ? 120 : 60;
@@ -552,6 +611,7 @@ export const useGameStore = create<GameState>()(
 
         set({
           gems: nextGems,
+          aetherCores: nextCores,
           pity: {
             ...state.pity,
             [banner]: nextPity,
@@ -577,22 +637,34 @@ export const useGameStore = create<GameState>()(
             line: getLoungeDialogue(`${charId}_base`, zone, 1),
             leveledUp: false,
             newLevel: 1,
+            gemsAwarded: 0,
+            coresAwarded: 0,
+            hitMilestone: false,
           };
         }
 
         const xpGain = zone === 'head' ? 20 : zone === 'torso' ? 25 : 18;
-        const { nextState, leveledUp, newLevel } = applyAffectionXp(charState, xpGain);
+        const {
+          nextState,
+          leveledUp,
+          newLevel,
+          gemsAwarded,
+          coresAwarded,
+          hitMilestone,
+        } = applyAffectionXp(charState, xpGain);
         const activeSkinId = state.previewSkinId ?? charState.equippedSkinId;
         const line = getLoungeDialogue(activeSkinId, zone, newLevel);
 
         set({
+          gems: state.gems + gemsAwarded,
+          aetherCores: state.aetherCores + coresAwarded,
           ownedCharacters: {
             ...state.ownedCharacters,
             [charId]: nextState,
           },
         });
 
-        return { line, leveledUp, newLevel };
+        return { line, leveledUp, newLevel, gemsAwarded, coresAwarded, hitMilestone };
       },
 
       setActiveCharacter: (charId) => {
@@ -633,6 +705,89 @@ export const useGameStore = create<GameState>()(
         });
       },
 
+      levelUpCharacter: (charId) => {
+        const state = get();
+        const charState = state.ownedCharacters[charId];
+        if (!charState) return { ok: false, usedGems: false };
+
+        const currentLevel = Math.max(1, Math.floor(charState.level ?? 1));
+        const { cores, gemFallback } = getCharacterLevelUpCost(currentLevel);
+
+        if (state.aetherCores >= cores) {
+          const nextLevel = currentLevel + 1;
+          set({
+            aetherCores: state.aetherCores - cores,
+            ownedCharacters: {
+              ...state.ownedCharacters,
+              [charId]: {
+                ...charState,
+                level: nextLevel,
+              },
+            },
+          });
+          return { ok: true, usedGems: false, newLevel: nextLevel };
+        }
+
+        if (state.gems >= gemFallback) {
+          const nextLevel = currentLevel + 1;
+          set({
+            gems: state.gems - gemFallback,
+            ownedCharacters: {
+              ...state.ownedCharacters,
+              [charId]: {
+                ...charState,
+                level: nextLevel,
+              },
+            },
+          });
+          return { ok: true, usedGems: true, newLevel: nextLevel };
+        }
+
+        return { ok: false, usedGems: false };
+      },
+
+      levelUpWeapon: (weaponId) => {
+        const state = get();
+        const wState = state.ownedWeapons[weaponId];
+        const wDef = getWeaponById(weaponId);
+        if (!wState || !wDef) return { ok: false, usedGems: false };
+
+        const currentLevel = Math.max(1, Math.floor(wState.level ?? 1));
+        const { cores, gemFallback } = getWeaponLevelUpCost(currentLevel, wDef.rarity);
+
+        if (state.aetherCores >= cores) {
+          const nextLevel = currentLevel + 1;
+          set({
+            aetherCores: state.aetherCores - cores,
+            ownedWeapons: {
+              ...state.ownedWeapons,
+              [weaponId]: {
+                ...wState,
+                level: nextLevel,
+              },
+            },
+          });
+          return { ok: true, usedGems: false, newLevel: nextLevel };
+        }
+
+        if (state.gems >= gemFallback) {
+          const nextLevel = currentLevel + 1;
+          set({
+            gems: state.gems - gemFallback,
+            ownedWeapons: {
+              ...state.ownedWeapons,
+              [weaponId]: {
+                ...wState,
+                level: nextLevel,
+              },
+            },
+          });
+          return { ok: true, usedGems: true, newLevel: nextLevel };
+        }
+
+        return { ok: false, usedGems: false };
+      },
+
       setActiveBackground: (bgId) => set({ activeBackgroundId: bgId }),
 
       setBattleBoss: (index) => set({ battleBossIndex: Math.max(0, index) }),
@@ -645,18 +800,24 @@ export const useGameStore = create<GameState>()(
           },
         })),
 
-      grantBattleReward: (gems, affectionXp) => {
+      grantBattleReward: (gems, affectionXp, cores = 0) => {
         const state = get();
         const charId = state.activeCharacterId;
         const charState = state.ownedCharacters[charId];
 
+        let bonusGemsFromBond = 0;
+        let bonusCoresFromBond = 0;
         const nextOwnedCharacters = { ...state.ownedCharacters };
         if (charState && affectionXp > 0) {
-          nextOwnedCharacters[charId] = applyAffectionXp(charState, affectionXp).nextState;
+          const affRes = applyAffectionXp(charState, affectionXp);
+          nextOwnedCharacters[charId] = affRes.nextState;
+          bonusGemsFromBond = affRes.gemsAwarded;
+          bonusCoresFromBond = affRes.coresAwarded;
         }
 
         set({
-          gems: state.gems + Math.max(0, gems),
+          gems: state.gems + Math.max(0, gems) + bonusGemsFromBond,
+          aetherCores: state.aetherCores + Math.max(0, cores) + bonusCoresFromBond,
           ownedCharacters: nextOwnedCharacters,
         });
       },
@@ -718,7 +879,12 @@ export const useGameStore = create<GameState>()(
                 typeof ocRaw === 'number' && Number.isFinite(ocRaw)
                   ? Math.max(1, Math.min(5, Math.floor(ocRaw)))
                   : 1;
-              nextOwnedWeapons[wId] = { overclock };
+              const wLvlRaw = (wVal as { level?: unknown }).level;
+              const wLevel =
+                typeof wLvlRaw === 'number' && Number.isFinite(wLvlRaw)
+                  ? Math.max(1, Math.floor(wLvlRaw))
+                  : 1;
+              nextOwnedWeapons[wId] = { level: wLevel, overclock };
             }
           }
 
@@ -734,13 +900,17 @@ export const useGameStore = create<GameState>()(
               if (!validCharIds.has(cId) || !cVal || typeof cVal !== 'object') continue;
               const charDef = getCharacterById(cId)!;
               const cObj = cVal as Record<string, unknown>;
+              const level =
+                typeof cObj.level === 'number' && Number.isFinite(cObj.level)
+                  ? Math.max(1, Math.floor(cObj.level))
+                  : 1;
               const resonance =
                 typeof cObj.resonance === 'number' && Number.isFinite(cObj.resonance)
                   ? Math.max(1, Math.min(5, Math.floor(cObj.resonance)))
                   : 1;
               const affectionLevel =
                 typeof cObj.affectionLevel === 'number' && Number.isFinite(cObj.affectionLevel)
-                  ? Math.max(1, Math.min(10, Math.floor(cObj.affectionLevel)))
+                  ? Math.max(1, Math.floor(cObj.affectionLevel))
                   : 1;
               const affectionXp =
                 typeof cObj.affectionXp === 'number' && Number.isFinite(cObj.affectionXp)
@@ -760,10 +930,11 @@ export const useGameStore = create<GameState>()(
                 ? rawWeaponId
                 : starterWeapon;
               if (!nextOwnedWeapons[equippedWeaponId]) {
-                nextOwnedWeapons[equippedWeaponId] = { overclock: 1 };
+                nextOwnedWeapons[equippedWeaponId] = { level: 1, overclock: 1 };
               }
 
               nextOwnedCharacters[cId] = {
+                level,
                 resonance,
                 affectionXp,
                 affectionLevel,
@@ -777,7 +948,7 @@ export const useGameStore = create<GameState>()(
             nextOwnedCharacters.seraphina = { ...DEFAULT_PERSISTED_STATE.ownedCharacters.seraphina };
             nextOwnedSkinsSet.add('seraphina_base');
             if (!nextOwnedWeapons.w_cryo_r) {
-              nextOwnedWeapons.w_cryo_r = { overclock: 1 };
+              nextOwnedWeapons.w_cryo_r = { level: 1, overclock: 1 };
             }
           }
 
@@ -801,6 +972,11 @@ export const useGameStore = create<GameState>()(
             typeof candidate.gems === 'number' && Number.isFinite(candidate.gems)
               ? Math.max(0, Math.floor(candidate.gems))
               : DEFAULT_PERSISTED_STATE.gems;
+
+          const aetherCores =
+            typeof candidate.aetherCores === 'number' && Number.isFinite(candidate.aetherCores)
+              ? Math.max(0, Math.floor(candidate.aetherCores))
+              : DEFAULT_PERSISTED_STATE.aetherCores;
 
           const combatShardBonus =
             typeof candidate.combatShardBonus === 'number' &&
@@ -856,6 +1032,7 @@ export const useGameStore = create<GameState>()(
           sfx.setMuted(soundMuted);
           set({
             gems,
+            aetherCores,
             activeTab,
             soundMuted,
             darkMode,
@@ -883,6 +1060,7 @@ export const useGameStore = create<GameState>()(
         sfx.setMuted(false);
         set({
           gems: DEFAULT_PERSISTED_STATE.gems,
+          aetherCores: DEFAULT_PERSISTED_STATE.aetherCores,
           activeTab: DEFAULT_PERSISTED_STATE.activeTab,
           soundMuted: false,
           darkMode: false,
@@ -910,9 +1088,33 @@ export const useGameStore = create<GameState>()(
       partialize: (state) => getPersistedSnapshot(state),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<GameState>;
+        const rawChars = persisted.ownedCharacters ?? currentState.ownedCharacters;
+        const migratedChars: Record<string, OwnedCharacterState> = {};
+        for (const [id, charVal] of Object.entries(rawChars)) {
+          migratedChars[id] = {
+            ...charVal,
+            level: Math.max(1, Math.floor(charVal?.level ?? 1)),
+          };
+        }
+
+        const rawWeapons = persisted.ownedWeapons ?? currentState.ownedWeapons;
+        const migratedWeapons: Record<string, OwnedWeaponState> = {};
+        for (const [id, wVal] of Object.entries(rawWeapons)) {
+          migratedWeapons[id] = {
+            ...wVal,
+            level: Math.max(1, Math.floor(wVal?.level ?? 1)),
+          };
+        }
+
         return {
           ...currentState,
           ...persisted,
+          aetherCores:
+            typeof persisted.aetherCores === 'number' && Number.isFinite(persisted.aetherCores)
+              ? Math.max(0, Math.floor(persisted.aetherCores))
+              : DEFAULT_PERSISTED_STATE.aetherCores,
+          ownedCharacters: migratedChars,
+          ownedWeapons: migratedWeapons,
           pity: {
             ...currentState.pity,
             ...(persisted.pity ?? {}),

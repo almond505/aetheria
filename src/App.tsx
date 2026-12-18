@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gem, HeartHandshake, Moon, Plus, Settings, Sparkles, Sun, Swords, Volume2, VolumeX } from 'lucide-react';
+import { Gem, HeartHandshake, Plus, Settings, Sparkles, Swords, Volume2, VolumeX } from 'lucide-react';
 import Battle from './components/Battle';
 import FreeShopModal from './components/FreeShopModal';
 import Lounge from './components/Lounge';
@@ -19,14 +19,12 @@ export function App() {
   const activeTab = useGameStore((s) => s.activeTab);
   const gems = useGameStore((s) => s.gems);
   const soundMuted = useGameStore((s) => s.soundMuted);
-  const darkMode = useGameStore((s) => s.darkMode);
   const cleanView = useGameStore((s) => s.cleanView);
   const cinematicActive = useGameStore((s) => s.cinematicActive);
 
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const setShopOpen = useGameStore((s) => s.setShopOpen);
   const toggleMute = useGameStore((s) => s.toggleMute);
-  const toggleDarkMode = useGameStore((s) => s.toggleDarkMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
@@ -37,11 +35,7 @@ export function App() {
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#090B10] flex items-center justify-center overflow-hidden">
-      <div
-        className={`relative w-full max-w-[430px] h-[100dvh] max-h-[932px] sm:rounded-[28px] sm:border sm:border-white/15 sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col transition-colors duration-300 ${
-          darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
-        }`}
-      >
+      <div className="relative w-full max-w-[430px] h-[100dvh] max-h-[932px] sm:rounded-[28px] sm:border sm:border-white/15 sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col transition-colors duration-300 bg-slate-100 text-slate-900">
         {/* Minimal Top Bar */}
         <AnimatePresence>
           {!hideChrome && (
@@ -77,24 +71,8 @@ export function App() {
                 </div>
               </div>
 
-              {/* Right: Theme + Settings + Mute Toggle + Frosted Gem Pill */}
+              {/* Right: Settings + Mute Toggle + Frosted Gem Pill */}
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                  onClick={() => {
-                    sfx.playTap();
-                    toggleDarkMode();
-                  }}
-                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white active:scale-95 transition"
-                >
-                  {darkMode ? (
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  ) : (
-                    <Moon className="w-3.5 h-3.5 text-slate-700" />
-                  )}
-                </button>
-
                 <button
                   type="button"
                   aria-label="Open Settings and Save Data"
