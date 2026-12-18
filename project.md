@@ -9,7 +9,7 @@
 ## 1. Project Overview & Locked Design Decisions
 - **Viewport & Shell:** Vertical 9:16 mobile-first (`100dvh`), centered `430px` max-width portrait frame on desktop against matte-black `#090B10`.
 - **UI Aesthetic:** **Blue Archive Frosted Minimal** — bright airy frosted-white translucent glass, `1px` crisp hairlines, sky-cyan (`#0EA5E9`) & slate-navy (`#0F172A`) accents, and rarity tiers (`SSR 5★` Gold, `SR 4★` Violet, `R 3★` Cyan).
-- **Navigation:** Minimal top bar (brand mark, mute toggle, Gem balance + `+` Free Shop button) and 3 primary bottom tabs (`LOUNGE`, `RECRUIT`, `BATTLE`).
+- **Navigation:** Minimal top bar (brand mark, Settings & Save Data gear button, mute toggle, Gem balance + `+` Free Shop button) and 3 primary bottom tabs (`LOUNGE`, `RECRUIT`, `BATTLE`) in a compact single-row pill dock.
 - **Save System:** Client-side auto-save to `localStorage` under key `aetheria-save-v1` via Zustand `persist` (persists gems, owned heroines/skins/weapons, Resonance/Overclock, Affection XP & levels, pity counters, combat shards, active selections, and mute state; excludes ephemeral UI flags like `shopOpen`, `cleanView`, `cinematicActive`, `previewSkinId`).
 - **Combat Direction:** Real-time 50ms action combat with Gemini-generated anime battle arena backgrounds (`arena_valkyrie.jpg`, `arena_sovereign.jpg`) + reactive `BattleArenaBg.tsx` combat overlays, live Boss Attack Gauge, warning window (`>=75%`), **Perfect Evade (Matrix)**, `BASIC` / `SKILL` / `ULTIMATE` (with HSR/PGR horizontal diagonal eye Skill Cut-In), and an **Alluring Anime KO Sequence** when Player HP hits `0`.
 - **Art Direction:** **Weapons & Equipment (`WeaponArt.tsx`)** are permanently **code-based** (procedural SVG/gradient/CSS art), while **Characters, Bosses, Lounge Backgrounds, and Battle Arena Backgrounds** use high-resolution generated anime illustrations.
@@ -43,7 +43,7 @@
 
 ## 3. Completed Tracks & Status Log
 
-**Remaining Planned Tasks:** None — all Track 1 and Track 2 deliverables are complete and verified.
+**Remaining Planned Tasks:** None — all Track 1, Track 2, and Track 3 deliverables are complete and verified.
 
 ### Track 1: Immediate Polish & Spec-Alignment (Completed & Verified)
 - [x] **Lounge (`src/components/Lounge.tsx`):**
@@ -71,6 +71,18 @@
   - [x] Generated & cut out `public/assets/bosses/boss_sentinel.png` as Tier I Cryo Boss (shifting Valkyrie -> Tier II, Sovereign -> Tier III).
   - [x] Rendered all 3 boss tier pills dynamically (`I · SENTINEL`, `II · VALKYRIE`, `III · SOVEREIGN`) in `Battle.tsx`.
 
+### Track 3: Arena Feel, Combat Audio & UI Ergonomics (Completed & Verified)
+- [x] **Settings & Save Data Modal (`src/components/SettingsModal.tsx`, `src/App.tsx`, `src/components/FreeShopModal.tsx`):**
+  - [x] Added dedicated top-bar Settings gear modal with live progress summary (`Gems`, `Heroines`, `Skins`, `Weapons`), Web Audio SFX mute toggle, **Export JSON** download, **Copy JSON** to clipboard, **Import File** / **Paste JSON**, and 2-step **Reset Save Data** confirmation (removed from Free Shop footer).
+- [x] **Living Battle Arena FX (`src/components/BattleArenaBg.tsx`):**
+  - [x] Added continuous camera drift + attack zoom-punch, sweeping volumetric light beams, 3D-tilted (`rotateX(68deg)`) spinning SVG ground sigils, 18 element-tailored weather particles, hit shockwaves, Matrix Evade cyan-indigo perspective grid + double sonar ripples, Ult-ready sky-crest halo, and Boss Overdrive (`< 50% HP`) rim glow + horizon energy cracks.
+- [x] **Cinematic Combat Audio (`src/utils/sfx.ts`):**
+  - [x] Added `DynamicsCompressorNode` master bus, `WaveShaperNode` soft-clipping grit, swept `BiquadFilterNode` noise bursts, `subDrop` punches, `playSkill(element)`, `playUltimateFinisher(element)` (plasma beam roar + detonation explosion), and directional/Matrix `playDodge(isPerfect)`.
+- [x] **Action-RPG Thumb Cluster, Character Animations & Ergonomics (`src/components/Battle.tsx`, `src/App.tsx`, `src/components/Lounge.tsx`):**
+  - [x] Unified Battle controls into a bottom-right circular thumb cluster (`70px ATK` + 3 equal `46px` `EVADE`/`SKILL`/`ULT` buttons with SVG charge ring), paired with a bottom-left Player HP strip.
+  - [x] Upgraded character combat motion: sideways dodge dashes (`dodge-left` / `dodge-right`) with directional afterimages, forward attack/skill lunges with glowing elemental body aura, 3-stage Ultimate (`cutin` -> vertical plasma `beam` -> whiteout `explosion`), and bottom-anchored heroine framing (`h-[340px] sm:h-[370px]`) tucked behind the nav bar.
+  - [x] Sized the bottom pill nav dock (`max-w-[310px]`) to match Lounge's `CHARACTER / SKINS / EQUIP / BG` trigger pills and lowered the Lounge UI bar to `bottom-[54px]`.
+
 ### Verification Log
 - **Typecheck & Production Build:** `npx tsc --noEmit` and `npm run build` passed with exit code `0`.
 - **Browser QA (`1280×800` Desktop & `390×844` Mobile):** Verified `0` console errors and `0` broken images across:
@@ -91,10 +103,12 @@
 | `src/utils/sfx.ts` | Procedural Web Audio API sound effects |
 | `src/components/WeaponArt.tsx` | Luminous SVG/gradient weapon and gacha item art |
 | `src/components/FreeShopModal.tsx` | Free Top-Up Gem Shop with crossed-out prices |
+| `src/components/SettingsModal.tsx` | Top-bar Settings modal (Web Audio mute + Export/Copy/Import/Reset Save) |
 | `src/components/Lounge.tsx` | Interactive character showcase, touch zones, Clean View, drawers |
 | `src/components/Recruit.tsx` | 3-banner gacha, pity display, 3-phase summon cinematic |
 | `src/components/BattleArenaBg.tsx` | Gemini-generated battle arena backgrounds + reactive combat overlays |
 | `src/components/Battle.tsx` | Real-time 1v1 combat, Perfect Evade, Ultimate cut-in, KO sequence |
+| `README.md` | Repository overview, roster/assets summary, tech stack, and setup guide |
 
 ### Useful Commands
 ```bash
