@@ -30,6 +30,7 @@ import { WeaponArt } from './WeaponArt';
 
 type BattlePhase = 'fighting' | 'ultimate' | 'victory' | 'ko';
 type HeroAction = 'idle' | 'attack' | 'skill' | 'dodge-left' | 'dodge-right' | 'ult';
+type BossAction = 'idle' | 'attack';
 
 interface FloatingNumber {
   id: number;
@@ -189,6 +190,7 @@ export const Battle: React.FC = () => {
   const [elementalVfxs, setElementalVfxs] = useState<ElementalVfx[]>([]);
   const [bossAttackVfxs, setBossAttackVfxs] = useState<BossAttackVfx[]>([]);
   const [bossHitPulse, setBossHitPulse] = useState<number>(0);
+  const [bossAction, setBossAction] = useState<BossAction>('idle');
   const [heroAction, setHeroAction] = useState<HeroAction>('idle');
   const [evadeGhosts, setEvadeGhosts] = useState<boolean>(false);
   const [impactFlash, setImpactFlash] = useState<boolean>(false);
@@ -347,6 +349,7 @@ export const Battle: React.FC = () => {
       setFloatingTexts([]);
       setElementalVfxs([]);
       setBossAttackVfxs([]);
+      setBossAction('idle');
       setHeroAction('idle');
       setEvadeGhosts(false);
       setImpactFlash(false);
@@ -520,6 +523,8 @@ export const Battle: React.FC = () => {
         warningPlayedRef.current = false;
 
         spawnBossAttackVfx(boss.element);
+        setBossAction('attack');
+        scheduleTimeout(() => setBossAction('idle'), 360);
         sfx.playPlayerHit();
         setPlayerHitFlash(true);
         setScreenShake((n) => n + 1);
@@ -972,17 +977,52 @@ export const Battle: React.FC = () => {
             />
           )}
 
-          <motion.img
-            src={boss.image}
-            alt={boss.name}
+          <motion.div
             animate={
-              bossHitPulse > 0
-                ? { scale: [1, 0.94, 1], filter: ['brightness(1)', 'brightness(1.4)', 'brightness(1)'] }
-                : { scale: 1 }
+              bossAction === 'attack'
+                ? {
+                    y: [0, 54, 0],
+                    scale: [1, 1.24, 1],
+                    rotate: [0, -4, 3, 0],
+                    filter: [
+                      'brightness(1)',
+                      `brightness(1.28) drop-shadow(0 0 24px ${bossElem.color})`,
+                      'brightness(1)',
+                    ],
+                  }
+                : isWarning
+                ? {
+                    y: -8,
+                    scale: 0.97,
+                    rotate: 0,
+                    filter: `drop-shadow(0 0 14px ${bossElem.color})`,
+                  }
+                : {
+                    y: 0,
+                    scale: 1,
+                    rotate: 0,
+                    filter: 'none',
+                  }
             }
-            transition={{ duration: 0.16 }}
-            className="h-[168px] sm:h-[188px] w-auto object-contain animate-boss-float drop-shadow-[0_14px_24px_rgba(15,23,42,0.18)] pointer-events-none"
-          />
+            transition={
+              bossAction === 'attack'
+                ? { duration: 0.36, times: [0, 0.35, 1], ease: 'easeOut' }
+                : { duration: 0.24, ease: 'easeOut' }
+            }
+            className="relative z-10 pointer-events-none will-change-transform"
+          >
+            <motion.img
+              src={boss.image}
+              alt={boss.name}
+              animate={
+                bossHitPulse > 0
+                  ? { scale: [1, 0.94, 1], filter: ['brightness(1)', 'brightness(1.4)', 'brightness(1)'] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 0.16 }}
+              className="h-[168px] sm:h-[188px] w-auto object-contain animate-boss-float drop-shadow-[0_14px_24px_rgba(15,23,42,0.18)] pointer-events-none"
+            />
+          </motion.div>
         </div>
 
         {/* Heroine Sprite Zone (Anchored flush to bottom behind nav bar) */}
