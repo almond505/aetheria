@@ -53,6 +53,7 @@ export interface GameState {
   cleanView: boolean;
   cinematicActive: boolean;
   soundMuted: boolean;
+  darkMode: boolean;
   activeCharacterId: string;
   activeBackgroundId: string;
   ownedCharacters: Record<string, OwnedCharacterState>;
@@ -70,6 +71,7 @@ export interface GameState {
   setCleanView: (clean: boolean) => void;
   setCinematicActive: (active: boolean) => void;
   toggleMute: () => void;
+  toggleDarkMode: () => void;
   claimFreeGems: (amount: number) => void;
   pullGacha: (banner: BannerType, count: 1 | 10) => PullResult[];
   interactLounge: (
@@ -155,6 +157,7 @@ const DEFAULT_PERSISTED_STATE = {
   gems: 1600,
   activeTab: 'lounge' as TabId,
   soundMuted: false,
+  darkMode: false,
   activeCharacterId: 'seraphina',
   activeBackgroundId: 'bg_penthouse',
   ownedCharacters: {
@@ -189,6 +192,7 @@ function getPersistedSnapshot(state: GameState) {
     gems: state.gems,
     activeTab: state.activeTab,
     soundMuted: state.soundMuted,
+    darkMode: state.darkMode,
     activeCharacterId: state.activeCharacterId,
     activeBackgroundId: state.activeBackgroundId,
     ownedCharacters: state.ownedCharacters,
@@ -210,6 +214,7 @@ export const useGameStore = create<GameState>()(
       cleanView: false,
       cinematicActive: false,
       soundMuted: false,
+      darkMode: false,
       activeCharacterId: 'seraphina',
       activeBackgroundId: 'bg_penthouse',
       ownedCharacters: {
@@ -241,6 +246,10 @@ export const useGameStore = create<GameState>()(
         const nextMuted = !get().soundMuted;
         sfx.setMuted(nextMuted);
         set({ soundMuted: nextMuted });
+      },
+
+      toggleDarkMode: () => {
+        set((state) => ({ darkMode: !state.darkMode }));
       },
 
       claimFreeGems: (amount) => {
@@ -787,6 +796,8 @@ export const useGameStore = create<GameState>()(
 
           const soundMuted =
             typeof candidate.soundMuted === 'boolean' ? candidate.soundMuted : false;
+          const darkMode =
+            typeof candidate.darkMode === 'boolean' ? candidate.darkMode : false;
 
           const parseBannerPity = (
             rawMap: unknown,
@@ -813,6 +824,7 @@ export const useGameStore = create<GameState>()(
             gems,
             activeTab,
             soundMuted,
+            darkMode,
             activeCharacterId,
             activeBackgroundId,
             ownedCharacters: nextOwnedCharacters,
@@ -838,6 +850,7 @@ export const useGameStore = create<GameState>()(
           gems: DEFAULT_PERSISTED_STATE.gems,
           activeTab: DEFAULT_PERSISTED_STATE.activeTab,
           soundMuted: false,
+          darkMode: false,
           activeCharacterId: DEFAULT_PERSISTED_STATE.activeCharacterId,
           activeBackgroundId: DEFAULT_PERSISTED_STATE.activeBackgroundId,
           ownedCharacters: {

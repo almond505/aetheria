@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import {
   Flame,
   Gem,
@@ -166,6 +166,7 @@ export const Battle: React.FC = () => {
   const [playerHitFlash, setPlayerHitFlash] = useState<boolean>(false);
   const [evadeFlash, setEvadeFlash] = useState<boolean>(false);
   const [screenShake, setScreenShake] = useState<number>(0);
+  const stageControls = useAnimationControls();
   const [calloutBanner, setCalloutBanner] = useState<{ text: string; tone: 'cyan' | 'amber' } | null>(null);
   const [koImpactPhase, setKoImpactPhase] = useState<boolean>(false);
   const [ultStep, setUltStep] = useState<'cutin' | 'beam' | 'explosion' | null>(null);
@@ -332,6 +333,16 @@ export const Battle: React.FC = () => {
       setCinematicActive(false);
     };
   }, [clearAllTimeouts, setCinematicActive]);
+
+  // Smooth screen shake without remounting the stage
+  useEffect(() => {
+    if (screenShake <= 0) return;
+    void stageControls.start({
+      x: [0, -7, 7, -4, 4, 0],
+      y: [0, 3, -3, 2, 0],
+      transition: { duration: 0.26, ease: 'easeOut' },
+    });
+  }, [screenShake, stageControls]);
 
   // Smooth delayed Boss HP bar
   useEffect(() => {
@@ -682,13 +693,7 @@ export const Battle: React.FC = () => {
 
   return (
     <motion.div
-      key={screenShake > 0 ? `stage-${screenShake % 2}` : 'stage-idle'}
-      animate={
-        screenShake > 0
-          ? { x: [0, -7, 7, -4, 4, 0], y: [0, 3, -3, 2, 0], scale: cameraPunch ? 1.03 : 1 }
-          : { x: 0, y: 0, scale: cameraPunch ? 1.03 : 1 }
-      }
-      transition={{ duration: cameraPunch ? 0.14 : 0.26 }}
+      animate={stageControls}
       className="relative w-full h-full overflow-hidden flex flex-col justify-between select-none"
     >
       {/* Procedural Sci-Fi Sky-Citadel Arena Background */}

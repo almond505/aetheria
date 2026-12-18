@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gem, HeartHandshake, Plus, Settings, Sparkles, Swords, Volume2, VolumeX } from 'lucide-react';
+import { Gem, HeartHandshake, Moon, Plus, Settings, Sparkles, Sun, Swords, Volume2, VolumeX } from 'lucide-react';
 import Battle from './components/Battle';
 import FreeShopModal from './components/FreeShopModal';
 import Lounge from './components/Lounge';
@@ -19,12 +19,14 @@ export function App() {
   const activeTab = useGameStore((s) => s.activeTab);
   const gems = useGameStore((s) => s.gems);
   const soundMuted = useGameStore((s) => s.soundMuted);
+  const darkMode = useGameStore((s) => s.darkMode);
   const cleanView = useGameStore((s) => s.cleanView);
   const cinematicActive = useGameStore((s) => s.cinematicActive);
 
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const setShopOpen = useGameStore((s) => s.setShopOpen);
   const toggleMute = useGameStore((s) => s.toggleMute);
+  const toggleDarkMode = useGameStore((s) => s.toggleDarkMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
@@ -35,7 +37,11 @@ export function App() {
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#090B10] flex items-center justify-center overflow-hidden">
-      <div className="relative w-full max-w-[430px] h-[100dvh] max-h-[932px] sm:rounded-[28px] sm:border sm:border-white/15 sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden bg-slate-100 flex flex-col">
+      <div
+        className={`relative w-full max-w-[430px] h-[100dvh] max-h-[932px] sm:rounded-[28px] sm:border sm:border-white/15 sm:shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col transition-colors duration-300 ${
+          darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
+        }`}
+      >
         {/* Minimal Top Bar */}
         <AnimatePresence>
           {!hideChrome && (
@@ -44,7 +50,7 @@ export function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.2 }}
-              className="relative z-40 px-3.5 pt-3 pb-2 flex items-center justify-between bg-white/65 backdrop-blur-md border-b border-white/80 shrink-0"
+              className="relative z-40 px-3.5 pt-3 pb-2 flex items-center justify-between bg-white/65 dark:bg-slate-950/75 backdrop-blur-md border-b border-white/80 dark:border-slate-800/80 shrink-0"
             >
               {/* Left: AETHERIA geometric mark */}
               <div className="flex items-center gap-2">
@@ -71,8 +77,24 @@ export function App() {
                 </div>
               </div>
 
-              {/* Right: Settings + Mute Toggle + Frosted Gem Pill */}
+              {/* Right: Theme + Settings + Mute Toggle + Frosted Gem Pill */}
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                  onClick={() => {
+                    sfx.playTap();
+                    toggleDarkMode();
+                  }}
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-95 transition"
+                >
+                  {darkMode ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 text-slate-700" />
+                  )}
+                </button>
+
                 <button
                   type="button"
                   aria-label="Open Settings and Save Data"
@@ -171,12 +193,12 @@ export function App() {
                         <motion.span
                           layoutId="active-dock-pill"
                           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-full bg-slate-900 shadow-[0_3px_10px_rgba(15,23,42,0.26)]"
+                          className="absolute inset-0 rounded-full bg-slate-900 dark:bg-sky-500 shadow-[0_3px_10px_rgba(15,23,42,0.26)]"
                         />
                       )}
                       <Icon
                         className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
-                          active ? 'text-sky-400' : 'text-slate-500'
+                          active ? 'text-sky-400 dark:text-white' : 'text-slate-500'
                         }`}
                       />
                       <span className="relative z-10 text-[10px] font-extrabold tracking-wider">

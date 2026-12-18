@@ -220,6 +220,76 @@ export const WeaponArt: React.FC<WeaponArtProps> = ({
           </g>
         );
 
+      case 'w_vespera_ssr':
+        // Sovereign Threadblades: Dark-obsidian & crimson-gold stiletto entwined with scarlet threads
+        return (
+          <g filter={`url(#glow-${uid})`}>
+            <defs>
+              <linearGradient id={`vespera-blade-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#18181b" />
+                <stop offset="45%" stopColor="#9f1239" />
+                <stop offset="85%" stopColor="#fb7185" />
+                <stop offset="100%" stopColor="#fef08a" />
+              </linearGradient>
+              <linearGradient id={`vespera-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fef08a" />
+                <stop offset="50%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#92400e" />
+              </linearGradient>
+            </defs>
+            {/* Crimson Dominion Halo */}
+            <circle cx="52" cy="48" r="34" fill="#e11d48" opacity="0.16">
+              {animated && (
+                <animate
+                  attributeName="opacity"
+                  values="0.10;0.30;0.10"
+                  dur="2.2s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+            {/* Coiling Scarlet Threads */}
+            <path
+              d="M18 74 C28 50, 56 64, 68 38 C76 22, 86 20, 88 12"
+              fill="none"
+              stroke="#fb7185"
+              strokeWidth="1.6"
+              strokeDasharray="4 3"
+              opacity="0.9"
+            />
+            <path
+              d="M24 80 C44 68, 46 38, 72 28 C82 24, 84 18, 90 16"
+              fill="none"
+              stroke="#fda4af"
+              strokeWidth="1.1"
+              opacity="0.8"
+            />
+            {/* Twin Obsidian-Crimson Stiletto Blade */}
+            <path
+              d="M28 72 L78 14 L86 12 L80 24 L34 78 Z"
+              fill={`url(#vespera-blade-${uid})`}
+              stroke="#fecdd3"
+              strokeWidth="1"
+            />
+            <line x1="34" y1="69" x2="80" y2="17" stroke="#fff1f2" strokeWidth="1.4" opacity="0.9" />
+            {/* Gold Filigree Crossguard Ring */}
+            <circle
+              cx="30"
+              cy="70"
+              r="7.5"
+              fill="none"
+              stroke={`url(#vespera-gold-${uid})`}
+              strokeWidth="2.4"
+            />
+            <circle cx="30" cy="70" r="2.8" fill="#fb7185" />
+            {/* Grip & Gold Chain Pommel */}
+            <path d="M15 85 L26 74 L30 78 L19 89 Z" fill="#18181b" stroke="#f59e0b" strokeWidth="1" />
+            <circle cx="14" cy="86" r="2.5" fill={`url(#vespera-gold-${uid})`} />
+            <circle cx="72" cy="40" r="1.6" fill="#fda4af" />
+            <circle cx="54" cy="22" r="1.4" fill="#fef08a" />
+          </g>
+        );
+
       case 'w_cryo_sr':
         return (
           <g filter={`url(#glow-${uid})`}>

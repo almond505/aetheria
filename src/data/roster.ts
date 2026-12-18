@@ -227,6 +227,21 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#8b5cf6',
     portraitFocusY: '18%',
   },
+  {
+    id: 'vespera',
+    name: 'Vespera',
+    title: 'Crimson Weaver',
+    codename: 'DOMINION-09',
+    element: 'flame',
+    baseAtk: 172,
+    baseHp: 1170,
+    critRate: 0.25,
+    signatureWeaponId: 'w_vespera_ssr',
+    ultimateName: 'Velvet Dominion Finale',
+    ultimateTagline: 'Listen closely, Commander—every thread in this room already belongs to me.',
+    accentColor: '#e11d48',
+    portraitFocusY: '18%',
+  },
 ];
 
 export const SKINS: SkinDef[] = [
@@ -338,6 +353,33 @@ export const SKINS: SkinDef[] = [
     image: '/assets/chars/nyx_lounge.png',
     isDefault: false,
   },
+  {
+    id: 'vespera_base',
+    characterId: 'vespera',
+    name: 'Crimson Weaver',
+    subtitle: 'Tactical Noir Frame',
+    rarity: 'R',
+    image: '/assets/chars/vespera_base.png',
+    isDefault: true,
+  },
+  {
+    id: 'vespera_summer',
+    characterId: 'vespera',
+    name: 'Crimson Resort',
+    subtitle: 'Wine-Red Cutout Swimwear',
+    rarity: 'SR',
+    image: '/assets/chars/vespera_summer.png',
+    isDefault: false,
+  },
+  {
+    id: 'vespera_lounge',
+    characterId: 'vespera',
+    name: 'Midnight Velvet',
+    subtitle: 'High-Slit Evening Couture',
+    rarity: 'SSR',
+    image: '/assets/chars/vespera_lounge.png',
+    isDefault: false,
+  },
 ];
 
 export const WEAPONS: WeaponDef[] = [
@@ -373,6 +415,17 @@ export const WEAPONS: WeaponDef[] = [
     skillName: 'Harmonic Refraction',
     skillDesc: 'Syncs with Celeste to refract starlight bursts and grant +20% sync power.',
     syncCharacterId: 'celeste',
+  },
+  {
+    id: 'w_vespera_ssr',
+    name: 'Sovereign Threadblades',
+    rarity: 'SSR',
+    element: 'flame',
+    atkBonus: 192,
+    critBonus: 0.17,
+    skillName: 'Scarlet Marionette',
+    skillDesc: 'Syncs with Vespera to weave crimson dominion threads and boost combat stats by +20%.',
+    syncCharacterId: 'vespera',
   },
   {
     id: 'w_cryo_sr',
@@ -867,6 +920,57 @@ const DIALOGUE_TABLE: Record<string, Record<TouchZone, [string, string, string]>
       'Stay until morning, Commander. Consider it an unbreakable system lock.',
     ],
   },
+  vespera_base: {
+    head: [
+      'Mmm... reaching for my hair already? You’re either very brave, or completely under my spell.',
+      'Careful with the braid, Commander. Pull too gently and I might assume you want my full attention.',
+      'Good boy. Keep your hand right there—I rather enjoy watching you lose your composure.',
+    ],
+    torso: [
+      'My heartbeat never races, Commander... though yours just spiked the moment you touched my tie.',
+      'Tugging at my collar? How bold. Tell me, are you giving orders—or begging for one?',
+      'One step closer and my crimson threads will wrap around your wrists. Shall we test how long you last?',
+    ],
+    lower: [
+      'Eyes lingering on the leather straps? Don’t worry—I never punish honesty.',
+      'You’re awfully focused down there. Want me to lean down and whisper what you’re thinking?',
+      'Kneel if you’d like, Commander. Everything in this command room already answers to me.',
+    ],
+  },
+  vespera_summer: {
+    head: [
+      'Careful with the sunglasses—I only took them off so you could see my eyes clearly.',
+      'A high ponytail for the heat, and yet you’re still flushed just standing beside me.',
+      'Come closer, Commander. Let me trace that smirk while the ocean breeze cools us down.',
+    ],
+    torso: [
+      'Gold chains and crimson silk... you haven’t blinked once since I walked onto the balcony.',
+      'Applying sunscreen? Take your time, darling. I’ll know immediately if your hands hesitate.',
+      'Stop pretending to be composed. Put your hands on my waist and admit you wanted this.',
+    ],
+    lower: [
+      'The sarong barely stays tied in this wind—careful where your fingers wander.',
+      'Tracing the hip clasp already? You really have zero restraint around me, do you?',
+      'Wait until sunset, Commander. Once the beach clears, you’re all mine.',
+    ],
+  },
+  vespera_lounge: {
+    head: [
+      'No braids, no missions tonight—just velvet, wine, and whatever you wish to confess.',
+      'Your fingers are trembling a little. Did I look that dangerous in an evening dress?',
+      'Brush my hair behind my ear, Commander. Tonight, I’ll let you think you’re in charge.',
+    ],
+    torso: [
+      'Silk clings so easily when you stand this close... can you feel how warm I am?',
+      'Staring at the neckline again? A simple “you look stunning” would be polite, darling.',
+      'Don’t hold back now. Pull me into your arms—I’ve been waiting for you to make the move.',
+    ],
+    lower: [
+      'Mind the high slit, Commander—unless you were hoping for a better view.',
+      'My velvet shawl fell to my elbows, and somehow your eyes fell even lower.',
+      'Lock the penthouse door, Commander. We’re not leaving this couch until dawn.',
+    ],
+  },
 };
 
 const KO_LINES: Record<string, string> = {
@@ -878,6 +982,8 @@ const KO_LINES: Record<string, string> = {
     'Ah... the starlight’s fading... Commander, catch me before I fall... I’m all dizzy...',
   nyx:
     'Agh—system overload...! N-no fair, my legs gave out... Commander, carry me back before anyone sees~',
+  vespera:
+    'Hmph... my coat’s torn and my threads snapped... Catch me, Commander—if I’m falling, I’m pulling you down with me~',
 };
 
 export function getLoungeDialogue(skinId: string, zone: TouchZone, affectionLevel: number): string {

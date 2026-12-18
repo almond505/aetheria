@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   Heart,
@@ -87,6 +89,7 @@ export const Lounge: React.FC = () => {
   const setActiveTab = useGameStore((s) => s.setActiveTab);
 
   const [drawerTab, setDrawerTab] = useState<LoungeDrawerTab>(null);
+  const [lockedPreviewCharId, setLockedPreviewCharId] = useState<string | null>(null);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [bounceKey, setBounceKey] = useState(0);
   const [particles, setParticles] = useState<TapParticle[]>([]);
@@ -137,16 +140,32 @@ export const Lounge: React.FC = () => {
   const ownedChar = ownedCharacters[activeChar.id];
   const activeBg = getBackgroundById(activeBackgroundId) ?? BACKGROUNDS[0];
 
+  const sortedCharacters = useMemo(
+    () =>
+      [...CHARACTERS].sort(
+        (a, b) => Number(Boolean(ownedCharacters[b.id])) - Number(Boolean(ownedCharacters[a.id]))
+      ),
+    [ownedCharacters]
+  );
+
+  const lockedPreviewChar =
+    lockedPreviewCharId && !ownedCharacters[lockedPreviewCharId]
+      ? getCharacterById(lockedPreviewCharId)
+      : undefined;
+
   const previewSkin = previewSkinId ? getSkinById(previewSkinId) : undefined;
+  const displayChar =
+    (previewSkin ? getCharacterById(previewSkin.characterId) : undefined) ??
+    lockedPreviewChar ??
+    activeChar;
+  const displayOwnedChar = ownedCharacters[displayChar.id];
+  const isLockedDisplay = !displayOwnedChar;
+
   const displaySkin =
     previewSkin ??
-    (ownedChar ? getSkinById(ownedChar.equippedSkinId) : undefined) ??
-    getSkinsForCharacter(activeChar.id)[0] ??
+    (displayOwnedChar ? getSkinById(displayOwnedChar.equippedSkinId) : undefined) ??
+    getSkinsForCharacter(displayChar.id)[0] ??
     SKINS[0];
-
-  const displayChar =
-    (previewSkin ? getCharacterById(previewSkin.characterId) : undefined) ?? activeChar;
-  const displayOwnedChar = ownedCharacters[displayChar.id];
 
   const equippedWeapon = ownedChar ? getWeaponById(ownedChar.equippedWeaponId) : undefined;
   const isSyncWeapon = Boolean(
@@ -255,9 +274,11 @@ export const Lounge: React.FC = () => {
     setBounceKey((k) => k + 1);
     spawnTapParticles(e.clientX, e.clientY, zone);
 
-    if (previewSkin && !displayOwnedChar) {
+    if (!displayOwnedChar) {
       sfx.playTap();
-      const line = `Previewing ${displaySkin.name}. Recruit ${displayChar.name} in the Recruit tab to unlock full bond interactions!`;
+      const line = previewSkin
+        ? `Previewing ${displaySkin.name}. Recruit ${displayChar.name} in the Recruit tab to unlock full bond interactions!`
+        : 'Locked — Recruit in the Summon banner to unlock interactions.';
       setDialogue({
         line,
         leveledUp: false,
@@ -284,6 +305,22 @@ export const Lounge: React.FC = () => {
   const toggleDrawer = (tab: Exclude<LoungeDrawerTab, null>) => {
     sfx.playTap();
     setDrawerTab((curr) => (curr === tab ? null : tab));
+  };
+
+  const handleCycleCharacter = (dir: -1 | 1) => {
+    if (sortedCharacters.length === 0) return;
+    const currentIdx = sortedCharacters.findIndex((c) => c.id === displayChar.id);
+    const safeIdx = currentIdx >= 0 ? currentIdx : 0;
+    const next = sortedCharacters[(safeIdx + dir + sortedCharacters.length) % sortedCharacters.length];
+    sfx.playTap();
+    setPreviewSkinId(null);
+    setDialogue(null);
+    if (ownedCharacters[next.id]) {
+      setLockedPreviewCharId(null);
+      setActiveCharacter(next.id);
+    } else {
+      setLockedPreviewCharId(next.id);
+    }
   };
 
   return (
@@ -387,7 +424,9 @@ export const Lounge: React.FC = () => {
             <img
               src={displaySkin.image}
               alt={`${displayChar.name} - ${displaySkin.name}`}
-              className="h-full w-auto max-w-none object-contain object-bottom animate-breathe drop-shadow-[0_12px_28px_rgba(15,23,42,0.28)]"
+              className={`h-full w-auto max-w-none object-contain object-bottom animate-breathe drop-shadow-[0_12px_28px_rgba(15,23,42,0.28)] transition-[filter,opacity] duration-300 ${
+                isLockedDisplay ? 'grayscale brightness-90 opacity-85' : ''
+              }`}
               draggable={false}
             />
 
@@ -438,6 +477,28 @@ export const Lounge: React.FC = () => {
           </motion.div>
         ))}
       </div>
+
+      {/* Left / Right Edge Character Cycle Arrows */}
+      {!cleanView && (
+        <>
+          <button
+            type="button"
+            aria-label="Previous character"
+            onClick={() => handleCycleCharacter(-1)}
+            className="absolute left-2 top-[44%] -translate-y-1/2 z-30 w-8 h-12 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-90 transition opacity-80 hover:opacity-100"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next character"
+            onClick={() => handleCycleCharacter(1)}
+            className="absolute right-2 top-[44%] -translate-y-1/2 z-30 w-8 h-12 rounded-full glass-pill flex items-center justify-center text-slate-700 hover:text-slate-950 active:scale-90 transition opacity-80 hover:opacity-100"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </>
+      )}
 
       {/* Preview Mode Banner (when previewSkinId is set) */}
       <AnimatePresence>
@@ -581,21 +642,72 @@ export const Lounge: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Bottom Dialogue + Compact Trigger Bar (above floating dock) */}
+      {/* Bottom-Left Vertical Icon-Only Trigger Stack (expands active pill to show text) */}
       {!cleanView && (
-        <div className="absolute inset-x-0 bottom-[54px] z-30 px-3 flex flex-col gap-2 pointer-events-none">
-          {/* Frosted Dialogue Box */}
+        <motion.div
+          animate={{ bottom: drawerTab ? '57.5%' : '54px' }}
+          transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+          className="absolute left-3 z-40 flex flex-col items-start gap-1.5 pointer-events-none"
+        >
+          {(
+            [
+              { id: 'character', label: 'CHARACTER', icon: Users },
+              { id: 'skins', label: 'SKINS', icon: Sparkles },
+              { id: 'equip', label: 'EQUIP', icon: Swords },
+              { id: 'bg', label: 'BG', icon: ImageIcon },
+            ] as const
+          ).map((btn) => {
+            const Icon = btn.icon;
+            const active = drawerTab === btn.id;
+            return (
+              <motion.button
+                key={btn.id}
+                type="button"
+                layout
+                aria-label={btn.label}
+                onClick={() => toggleDrawer(btn.id)}
+                transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                className={`pointer-events-auto h-9 rounded-full flex items-center justify-center transition-colors active:scale-95 ${
+                  active
+                    ? 'px-3 gap-1.5 bg-slate-900 dark:bg-sky-500 text-white shadow-md'
+                    : 'w-9 glass-pill text-slate-700 hover:text-slate-950'
+                }`}
+              >
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? 'text-sky-400 dark:text-white' : 'text-sky-600 dark:text-sky-400'
+                  }`}
+                />
+                {active && (
+                  <motion.span
+                    initial={{ opacity: 0, width: 0 }}
+                    animate={{ opacity: 1, width: 'auto' }}
+                    exit={{ opacity: 0, width: 0 }}
+                    className="text-[10px] font-extrabold tracking-wider whitespace-nowrap overflow-hidden"
+                  >
+                    {btn.label}
+                  </motion.span>
+                )}
+              </motion.button>
+            );
+          })}
+        </motion.div>
+      )}
+
+      {/* Ultra-Translucent Dialogue Box (tucked beside vertical icon stack above nav bar) */}
+      {!cleanView && (
+        <div className="absolute left-[58px] right-3 bottom-[54px] z-30 pointer-events-none">
           <AnimatePresence>
             {!drawerTab && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
-                className="pointer-events-auto glass-panel-strong rounded-2xl p-3"
+                className="pointer-events-auto glass-dialogue rounded-2xl p-2.5"
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-display text-sm font-extrabold text-slate-900 truncate">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-display text-sm font-extrabold text-slate-900 truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.6)] dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       {displayChar.name}
                     </span>
                     <span
@@ -612,58 +724,49 @@ export const Lounge: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Bond Level + Progress Bar */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-                    <span className="font-mono-num text-[10px] font-extrabold text-slate-700">
-                      BOND LV.{displayOwnedChar?.affectionLevel ?? 1}
-                    </span>
-                    <div className="w-12 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-rose-400 transition-all duration-300"
-                        style={{ width: `${displayOwnedChar ? affectionPct : 0}%` }}
-                      />
+                  {/* Bond Level + Progress Bar or Locked Badge */}
+                  {isLockedDisplay ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900/15 dark:bg-slate-800/80 text-[9px] font-extrabold tracking-wider uppercase text-slate-700">
+                        <Lock className="w-2.5 h-2.5" />
+                        LOCKED
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sfx.playTap();
+                          setActiveTab('recruit');
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[9px] font-extrabold tracking-wider uppercase hover:bg-sky-400 active:scale-95 transition"
+                      >
+                        Recruit
+                      </button>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
+                      <span className="font-mono-num text-[10px] font-extrabold text-slate-800">
+                        LV.{displayOwnedChar?.affectionLevel ?? 1}
+                      </span>
+                      <div className="w-10 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-sky-400 to-rose-400 transition-all duration-300"
+                          style={{ width: `${displayOwnedChar ? affectionPct : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <p className="text-xs leading-relaxed text-slate-700 font-medium">
+                <p className="text-xs leading-relaxed text-slate-800 font-medium drop-shadow-[0_1px_1px_rgba(255,255,255,0.55)] dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   {dialogue?.line ??
-                    `Tap ${displayChar.name} to interact, or customize her outfit, weapon, and lounge backdrop below.`}
+                    (isLockedDisplay
+                      ? 'Unowned Heroine — Summon in Recruit to unlock outfits, voice lines, and battle deployment.'
+                      : `Tap ${displayChar.name} to interact, or customize her outfit, weapon, and lounge backdrop.`)}
                 </p>
               </motion.div>
             )}
           </AnimatePresence>
-
-          {/* Compact 4-Button Trigger Bar */}
-          <div className="pointer-events-auto grid grid-cols-4 gap-1.5">
-            {(
-              [
-                { id: 'character', label: 'CHARACTER', icon: Users },
-                { id: 'skins', label: 'SKINS', icon: Sparkles },
-                { id: 'equip', label: 'EQUIP', icon: Swords },
-                { id: 'bg', label: 'BG', icon: ImageIcon },
-              ] as const
-            ).map((btn) => {
-              const Icon = btn.icon;
-              const active = drawerTab === btn.id;
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => toggleDrawer(btn.id)}
-                  className={`rounded-xl py-2 px-1 flex items-center justify-center gap-1 text-[10px] font-extrabold tracking-wider transition active:scale-95 ${
-                    active
-                      ? 'bg-slate-900 text-white shadow-md'
-                      : 'glass-pill text-slate-700 hover:text-slate-950'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-sky-400' : 'text-sky-600'}`} />
-                  <span>{btn.label}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       )}
 
@@ -675,7 +778,7 @@ export const Lounge: React.FC = () => {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.6 }}
             transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-            className="absolute inset-x-0 bottom-0 h-[38%] z-40 glass-panel-strong rounded-t-3xl border-t border-white flex flex-col overflow-hidden pb-[54px]"
+            className="absolute inset-x-0 bottom-0 h-[56%] z-40 glass-panel-strong rounded-t-3xl border-t border-white flex flex-col overflow-hidden pb-[54px]"
           >
             {/* Drawer Header */}
             <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/70 shrink-0">
@@ -702,7 +805,7 @@ export const Lounge: React.FC = () => {
             </div>
 
             {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2">
+            <div className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-1.5">
               {drawerTab === 'character' &&
                 CHARACTERS.map((char) => {
                   const owned = ownedCharacters[char.id];
@@ -718,9 +821,10 @@ export const Lounge: React.FC = () => {
                         if (!owned) return;
                         sfx.playTap();
                         setPreviewSkinId(null);
+                        setLockedPreviewCharId(null);
                         setActiveCharacter(char.id);
                       }}
-                      className={`rounded-2xl p-2.5 border flex items-center justify-between gap-2.5 transition ${
+                      className={`rounded-2xl p-2 border flex items-center justify-between gap-2.5 transition ${
                         isActive
                           ? 'bg-sky-50/90 border-sky-400/70 shadow-sm'
                           : owned
