@@ -290,6 +290,64 @@ export const WeaponArt: React.FC<WeaponArtProps> = ({
           </g>
         );
 
+      case 'w_jovian_ssr':
+        // Star Sovereign Gauntlets: Royal purple & gold astral knuckles with prism star crest
+        return (
+          <g filter={`url(#glow-${uid})`}>
+            <defs>
+              <linearGradient id={`jovian-purple-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#1e1b4b" />
+                <stop offset="50%" stopColor="#6d28d9" />
+                <stop offset="100%" stopColor="#c084fc" />
+              </linearGradient>
+              <linearGradient id={`jovian-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fef08a" />
+                <stop offset="50%" stopColor="#eab308" />
+                <stop offset="100%" stopColor="#854d0e" />
+              </linearGradient>
+            </defs>
+            {/* Astral Aura */}
+            <circle cx="50" cy="50" r="34" fill="#a855f7" opacity="0.16">
+              {animated && (
+                <animate
+                  attributeName="opacity"
+                  values="0.12;0.32;0.12"
+                  dur="2.2s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+            {/* Armored Forearm & Cuff */}
+            <path
+              d="M20 74 L38 56 L58 70 L38 88 Z"
+              fill={`url(#jovian-purple-${uid})`}
+              stroke={`url(#jovian-gold-${uid})`}
+              strokeWidth="1.5"
+            />
+            {/* Knuckle Guard & Fist Plate */}
+            <path
+              d="M36 54 L56 32 L78 46 L58 70 Z"
+              fill={`url(#jovian-purple-${uid})`}
+              stroke="#e9d5ff"
+              strokeWidth="1.3"
+            />
+            {/* Gold Knuckle Spikes */}
+            <polygon points="56,30 64,22 66,34" fill={`url(#jovian-gold-${uid})`} />
+            <polygon points="65,36 74,28 74,40" fill={`url(#jovian-gold-${uid})`} />
+            <polygon points="73,43 83,37 80,48" fill={`url(#jovian-gold-${uid})`} />
+            {/* Sovereign Star Emblem */}
+            <polygon
+              points="52,44 55,50 61,50 56,54 58,60 52,56 46,60 48,54 43,50 49,50"
+              fill={`url(#jovian-gold-${uid})`}
+              stroke="#fef9c3"
+              strokeWidth="0.7"
+            />
+            {/* Orbiting Prism Shards */}
+            <polygon points="26,34 30,28 33,34 29,39" fill="#d8b4fe" opacity="0.85" />
+            <polygon points="76,72 80,66 83,72 79,77" fill="#fde047" opacity="0.85" />
+          </g>
+        );
+
       case 'w_cryo_sr':
         return (
           <g filter={`url(#glow-${uid})`}>

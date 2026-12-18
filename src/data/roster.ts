@@ -255,6 +255,21 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#e11d48',
     portraitFocusY: '18%',
   },
+  {
+    id: 'jovian',
+    name: 'Jovian Jordan',
+    title: 'Starlight Sovereign',
+    codename: 'STAR-00',
+    element: 'prism',
+    baseAtk: 176,
+    baseHp: 1260,
+    critRate: 0.24,
+    signatureWeaponId: 'w_jovian_ssr',
+    ultimateName: 'Golden Star Overdrive',
+    ultimateTagline: 'Witness the resolve of a king—every star in the sky bends to my pose.',
+    accentColor: '#a855f7',
+    portraitFocusY: '16%',
+  },
 ];
 
 export const SKINS: SkinDef[] = [
@@ -393,6 +408,33 @@ export const SKINS: SkinDef[] = [
     image: '/assets/chars/vespera_lounge.png',
     isDefault: false,
   },
+  {
+    id: 'jovian_base',
+    characterId: 'jovian',
+    name: 'Imperial Couture',
+    subtitle: 'Royal Purple & Gold',
+    rarity: 'R',
+    image: '/assets/chars/jovian_base.png',
+    isDefault: true,
+  },
+  {
+    id: 'jovian_street',
+    characterId: 'jovian',
+    name: 'Neon Overdrive',
+    subtitle: 'Emerald & Magenta Streetwear',
+    rarity: 'SR',
+    image: '/assets/chars/jovian_street.png',
+    isDefault: false,
+  },
+  {
+    id: 'jovian_runway',
+    characterId: 'jovian',
+    name: 'Solaris Runway',
+    subtitle: 'Tangerine & Cobalt Avant-Garde',
+    rarity: 'SSR',
+    image: '/assets/chars/jovian_runway.png',
+    isDefault: false,
+  },
 ];
 
 export const WEAPONS: WeaponDef[] = [
@@ -439,6 +481,17 @@ export const WEAPONS: WeaponDef[] = [
     skillName: 'Scarlet Marionette',
     skillDesc: 'Syncs with Vespera to weave crimson dominion threads and boost combat stats by +20%.',
     syncCharacterId: 'vespera',
+  },
+  {
+    id: 'w_jovian_ssr',
+    name: 'Star Sovereign Gauntlets',
+    rarity: 'SSR',
+    element: 'prism',
+    atkBonus: 190,
+    critBonus: 0.16,
+    skillName: 'Phantom Star Barrage',
+    skillDesc: 'Syncs with Jovian Jordan to unleash astral punches and boost combat stats by +20%.',
+    syncCharacterId: 'jovian',
   },
   {
     id: 'w_cryo_sr',
@@ -1063,6 +1116,57 @@ const DIALOGUE_TABLE: Record<string, Record<TouchZone, [string, string, string]>
       'Lock the penthouse door, Commander. We’re not leaving this couch until dawn.',
     ],
   },
+  jovian_base: {
+    head: [
+      'Don’t mess up the braids, Commander—gold clasps take longer to style than a battle plan.',
+      'Looking me dead in the eyes? Good. Most people flinch before I even strike a pose.',
+      'You’ve got nerve reaching for my crown, Commander. Lucky for you, I respect boldness.',
+    ],
+    torso: [
+      'You’re staring at the cutout again. A physique like this is forged to be admired.',
+      'Go ahead and test the armor—solid muscle beats reinforced plating every day of the week.',
+      'Stand closer, Commander. Let’s see if your pulse can keep up with my aura.',
+    ],
+    lower: [
+      'Careful with the star chains—this tailoring costs more than an orbital drop pod.',
+      'Admiring the silhouette? Every angle of this stance is pure golden-ratio perfection.',
+      'Side by side on the front line, Commander—nobody in Aetheria can touch our style or strength.',
+    ],
+  },
+  jovian_street: {
+    head: [
+      'Tinted shades on the forehead—just in case the spotlight gets too bright for everyone else.',
+      'Like the smirk? That’s the look of a man who already won before the bell rang.',
+      'Careful, Commander—one flick of these shades and I’m stealing the whole show.',
+    ],
+    torso: [
+      'Neon emerald and magenta—subtlety is for people who don’t have abs like these.',
+      'Heart brooch on the chest, gold chains on deck. Flashy? Yeah, that’s the point.',
+      'Step into my rhythm, Commander. Together we’re turning the whole city into our runway.',
+    ],
+    lower: [
+      'Turquoise stripes and twin zippers—built to move fast and look untouchable.',
+      'Neon-lime platform boots. Hear that stomp? That’s pure main-character energy.',
+      'Try keeping up with my stride tonight, Commander—I don’t slow down for anyone.',
+    ],
+  },
+  jovian_runway: {
+    head: [
+      'Gold feather lapels and a sharp jawline—even high fashion bows to this pose.',
+      'Looking at me like I stepped off a Milan catwalk? You’ve got good taste, Commander.',
+      'No masks, no holding back—just you, me, and the brightest aura in the room.',
+    ],
+    torso: [
+      'Tangerine, cyan, and layered gemstones—every color hits harder when it’s worn with confidence.',
+      'You’re checking out the cutout again. Go ahead, Commander—admire the craftsmanship.',
+      'Let the feathers brush your shoulder, Commander. Tonight, we own the entire stage.',
+    ],
+    lower: [
+      'Cobalt flares and golden sun buckles—every step radiates pure starlight.',
+      'White-and-gold heeled boots. Not a single speck of dust dares to touch them.',
+      'Take my hand, Commander. We’re walking out of here like royalty.',
+    ],
+  },
 };
 
 const KO_LINES: Record<string, string> = {
@@ -1076,6 +1180,8 @@ const KO_LINES: Record<string, string> = {
     'Agh—system overload...! N-no fair, my legs gave out... Commander, carry me back before anyone sees~',
   vespera:
     'Hmph... my coat’s torn and my threads snapped... Catch me, Commander—if I’m falling, I’m pulling you down with me~',
+  jovian:
+    'Tch... even a king can take a knee. Give me a hand, Commander—next round, I’m shattering their whole horizon!',
 };
 
 export function getLoungeDialogue(skinId: string, zone: TouchZone, affectionLevel: number): string {
