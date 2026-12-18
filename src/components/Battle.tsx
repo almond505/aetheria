@@ -1,0 +1,1664 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Flame,
+  Gem,
+  Heart,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Wind,
+  Zap,
+} from 'lucide-react';
+import {
+  BOSSES,
+  ELEMENT_META,
+  getCharacterById,
+  getCharacterStats,
+  getKoLine,
+  getSkinById,
+  getWeaponById,
+  type ElementType,
+} from '../data/roster';
+import { useGameStore } from '../store/gameStore';
+import { sfx } from '../utils/sfx';
+import { BattleArenaBg } from './BattleArenaBg';
+import { WeaponArt } from './WeaponArt';
+
+type BattlePhase = 'fighting' | 'ultimate' | 'victory' | 'ko';
+
+interface FloatingNumber {
+  id: number;
+  text: string;
+  subLabel?: string;
+  x: number;
+  y: number;
+  color: string;
+  isCrit?: boolean;
+  isPlayer?: boolean;
+}
+
+interface ElementalVfx {
+  id: number;
+  element: ElementType;
+  kind: 'basic' | 'skill' | 'ult';
+  angle: number;
+}
+
+interface BossAttackVfx {
+  id: number;
+  element: ElementType;
+}
+
+interface KoPetal {
+  id: number;
+  leftPct: number;
+  delay: number;
+  duration: number;
+  size: number;
+  isHeart: boolean;
+}
+
+const BASIC_GCD_MS = 350;
+const SKILL_CD_MS = 5000;
+const EVADE_CD_MS = 1400;
+const COUNTER_BUFF_MS = 2500;
+const WARNING_THRESHOLD = 75;
+const TICK_MS = 50;
+
+const KO_PETALS: KoPetal[] = Array.from({ length: 14 }, (_, i) => ({
+  id: i,
+  leftPct: 12 + ((i * 6.3) % 76),
+  delay: (i * 0.28) % 2.4,
+  duration: 3.4 + (i % 4) * 0.7,
+  size: 10 + (i % 3) * 4,
+  isHeart: i % 3 === 0,
+}));
+
+const SHARD_POLYGONS = [
+  'polygon(50% 0%, 95% 38%, 62% 100%, 10% 72%)',
+  'polygon(20% 5%, 100% 25%, 75% 95%, 5% 60%)',
+  'polygon(40% 0%, 100% 55%, 50% 100%, 0% 45%)',
+  'polygon(15% 10%, 88% 0%, 95% 78%, 22% 92%)',
+  'polygon(55% 8%, 98% 48%, 48% 96%, 4% 52%)',
+  'polygon(30% 0%, 90% 30%, 70% 100%, 10% 70%)',
+];
+
+export const Battle: React.FC = () => {
+  const activeCharacterId = useGameStore((s) => s.activeCharacterId);
+  const ownedCharacters = useGameStore((s) => s.ownedCharacters);
+  const ownedWeapons = useGameStore((s) => s.ownedWeapons);
+  const combatShardBonus = useGameStore((s) => s.combatShardBonus);
+  const battleBossIndex = useGameStore((s) => s.battleBossIndex);
+  const setBattleBoss = useGameStore((s) => s.setBattleBoss);
+  const grantBattleReward = useGameStore((s) => s.grantBattleReward);
+  const setCinematicActive = useGameStore((s) => s.setCinematicActive);
+  const openLoungeDrawer = useGameStore((s) => s.openLoungeDrawer);
+  const setActiveTab = useGameStore((s) => s.setActiveTab);
+
+  const char = useMemo(
+    () => getCharacterById(activeCharacterId) ?? getCharacterById('seraphina')!,
+    [activeCharacterId]
+  );
+
+  const ownedChar = ownedCharacters[char.id] ?? {
+    resonance: 1,
+    affectionXp: 0,
+    affectionLevel: 1,
+    equippedSkinId: `${char.id}_base`,
+    equippedWeaponId: 'w_cryo_r',
+  };
+
+  const skin = useMemo(
+    () => getSkinById(ownedChar.equippedSkinId) ?? getSkinById(`${char.id}_base`)!,
+    [ownedChar.equippedSkinId, char.id]
+  );
+
+  const weapon = useMemo(
+    () => getWeaponById(ownedChar.equippedWeaponId) ?? getWeaponById('w_cryo_r')!,
+    [ownedChar.equippedWeaponId]
+  );
+
+  const weaponOverclock = ownedWeapons[weapon.id]?.overclock ?? 1;
+
+  const stats = useMemo(
+    () =>
+      getCharacterStats(
+        char.id,
+        ownedChar.resonance,
+        ownedChar.affectionLevel,
+        weapon.id,
+        weaponOverclock,
+        combatShardBonus
+      ),
+    [char.id, ownedChar.resonance, ownedChar.affectionLevel, weapon.id, weaponOverclock, combatShardBonus]
+  );
+
+  const boss = BOSSES[battleBossIndex] ?? BOSSES[0];
+  const charElem = ELEMENT_META[char.element];
+  const weaponElem = ELEMENT_META[weapon.element];
+  const bossElem = ELEMENT_META[boss.element];
+
+  // Combat UI state
+  const [phase, setPhase] = useState<BattlePhase>('fighting');
+  const [bossHp, setBossHp] = useState<number>(boss.maxHp);
+  const [bossDelayedHp, setBossDelayedHp] = useState<number>(boss.maxHp);
+  const [playerHp, setPlayerHp] = useState<number>(stats.maxHp);
+  const [bossGauge, setBossGauge] = useState<number>(0);
+  const [ultEnergy, setUltEnergy] = useState<number>(0);
+  const [gcdMs, setGcdMs] = useState<number>(0);
+  const [skillCdMs, setSkillCdMs] = useState<number>(0);
+  const [evadeCdMs, setEvadeCdMs] = useState<number>(0);
+  const [counterBuffMs, setCounterBuffMs] = useState<number>(0);
+  const [combo, setCombo] = useState<number>(0);
+
+  // Choreography & FX state
+  const [floatingTexts, setFloatingTexts] = useState<FloatingNumber[]>([]);
+  const [elementalVfxs, setElementalVfxs] = useState<ElementalVfx[]>([]);
+  const [bossAttackVfxs, setBossAttackVfxs] = useState<BossAttackVfx[]>([]);
+  const [bossHitPulse, setBossHitPulse] = useState<number>(0);
+  const [heroLunge, setHeroLunge] = useState<boolean>(false);
+  const [evadeGhosts, setEvadeGhosts] = useState<boolean>(false);
+  const [impactFlash, setImpactFlash] = useState<boolean>(false);
+  const [cameraPunch, setCameraPunch] = useState<boolean>(false);
+  const [playerHitFlash, setPlayerHitFlash] = useState<boolean>(false);
+  const [evadeFlash, setEvadeFlash] = useState<boolean>(false);
+  const [screenShake, setScreenShake] = useState<number>(0);
+  const [calloutBanner, setCalloutBanner] = useState<{ text: string; tone: 'cyan' | 'amber' } | null>(null);
+  const [koImpactPhase, setKoImpactPhase] = useState<boolean>(false);
+  const [ultStep, setUltStep] = useState<'cutin' | 'finisher' | null>(null);
+
+  // Mutable refs for 50ms loop & async callbacks
+  const phaseRef = useRef<BattlePhase>(phase);
+  const bossHpRef = useRef<number>(bossHp);
+  const playerHpRef = useRef<number>(playerHp);
+  const bossGaugeRef = useRef<number>(bossGauge);
+  const ultEnergyRef = useRef<number>(ultEnergy);
+  const gcdMsRef = useRef<number>(gcdMs);
+  const skillCdMsRef = useRef<number>(skillCdMs);
+  const evadeCdMsRef = useRef<number>(evadeCdMs);
+  const counterBuffMsRef = useRef<number>(counterBuffMs);
+  const comboTimerRef = useRef<number>(0);
+  const warningPlayedRef = useRef<boolean>(false);
+  const rewardGrantedRef = useRef<boolean>(false);
+  const nextIdRef = useRef<number>(1);
+  const timeoutsRef = useRef<number[]>([]);
+
+  phaseRef.current = phase;
+  bossHpRef.current = bossHp;
+  playerHpRef.current = playerHp;
+  bossGaugeRef.current = bossGauge;
+  ultEnergyRef.current = ultEnergy;
+  gcdMsRef.current = gcdMs;
+  skillCdMsRef.current = skillCdMs;
+  evadeCdMsRef.current = evadeCdMs;
+  counterBuffMsRef.current = counterBuffMs;
+
+  const scheduleTimeout = useCallback((fn: () => void, delay: number) => {
+    const id = window.setTimeout(() => {
+      timeoutsRef.current = timeoutsRef.current.filter((t) => t !== id);
+      fn();
+    }, delay);
+    timeoutsRef.current.push(id);
+    return id;
+  }, []);
+
+  const clearAllTimeouts = useCallback(() => {
+    timeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    timeoutsRef.current = [];
+  }, []);
+
+  const triggerCameraPunch = useCallback(() => {
+    setImpactFlash(true);
+    setCameraPunch(true);
+    scheduleTimeout(() => setImpactFlash(false), 60);
+    scheduleTimeout(() => setCameraPunch(false), 160);
+  }, [scheduleTimeout]);
+
+  const spawnFloatingText = useCallback(
+    (
+      text: string,
+      color: string,
+      opts?: { subLabel?: string; isCrit?: boolean; isPlayer?: boolean }
+    ) => {
+      const id = nextIdRef.current++;
+      const x = opts?.isPlayer ? 46 + (Math.random() * 14 - 7) : 48 + (Math.random() * 26 - 13);
+      const y = opts?.isPlayer ? 56 + (Math.random() * 8 - 4) : 22 + (Math.random() * 12 - 6);
+      setFloatingTexts((prev) => [
+        ...prev.slice(-8),
+        {
+          id,
+          text,
+          subLabel: opts?.subLabel,
+          x,
+          y,
+          color,
+          isCrit: opts?.isCrit,
+          isPlayer: opts?.isPlayer,
+        },
+      ]);
+      scheduleTimeout(() => {
+        setFloatingTexts((prev) => prev.filter((item) => item.id !== id));
+      }, 850);
+    },
+    [scheduleTimeout]
+  );
+
+  const spawnElementalVfx = useCallback(
+    (element: ElementType, kind: ElementalVfx['kind'], angle?: number) => {
+      const id = nextIdRef.current++;
+      const resolvedAngle = angle ?? Math.random() * 64 - 32;
+      setElementalVfxs((prev) => [...prev.slice(-5), { id, element, kind, angle: resolvedAngle }]);
+      scheduleTimeout(() => {
+        setElementalVfxs((prev) => prev.filter((v) => v.id !== id));
+      }, 460);
+    },
+    [scheduleTimeout]
+  );
+
+  const spawnBossAttackVfx = useCallback(
+    (element: ElementType) => {
+      const id = nextIdRef.current++;
+      setBossAttackVfxs((prev) => [...prev.slice(-3), { id, element }]);
+      scheduleTimeout(() => {
+        setBossAttackVfxs((prev) => prev.filter((v) => v.id !== id));
+      }, 440);
+    },
+    [scheduleTimeout]
+  );
+
+  const showCallout = useCallback(
+    (text: string, tone: 'cyan' | 'amber') => {
+      setCalloutBanner({ text, tone });
+      scheduleTimeout(() => {
+        setCalloutBanner((curr) => (curr?.text === text ? null : curr));
+      }, 1150);
+    },
+    [scheduleTimeout]
+  );
+
+  const resetBattle = useCallback(() => {
+    clearAllTimeouts();
+    setCinematicActive(false);
+    setPhase('fighting');
+    phaseRef.current = 'fighting';
+    setBossHp(boss.maxHp);
+    bossHpRef.current = boss.maxHp;
+    setBossDelayedHp(boss.maxHp);
+    setPlayerHp(stats.maxHp);
+    playerHpRef.current = stats.maxHp;
+    setBossGauge(0);
+    bossGaugeRef.current = 0;
+    setUltEnergy(0);
+    ultEnergyRef.current = 0;
+    setGcdMs(0);
+    gcdMsRef.current = 0;
+    setSkillCdMs(0);
+    skillCdMsRef.current = 0;
+    setEvadeCdMs(0);
+    evadeCdMsRef.current = 0;
+    setCounterBuffMs(0);
+    counterBuffMsRef.current = 0;
+    setCombo(0);
+    comboTimerRef.current = 0;
+    warningPlayedRef.current = false;
+    rewardGrantedRef.current = false;
+    setFloatingTexts([]);
+    setElementalVfxs([]);
+    setBossAttackVfxs([]);
+    setHeroLunge(false);
+    setEvadeGhosts(false);
+    setImpactFlash(false);
+    setCameraPunch(false);
+    setPlayerHitFlash(false);
+    setEvadeFlash(false);
+    setCalloutBanner(null);
+    setKoImpactPhase(false);
+    setUltStep(null);
+  }, [boss.maxHp, stats.maxHp, clearAllTimeouts, setCinematicActive]);
+
+  // Reset when boss or character changes
+  useEffect(() => {
+    resetBattle();
+  }, [resetBattle]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      clearAllTimeouts();
+      setCinematicActive(false);
+    };
+  }, [clearAllTimeouts, setCinematicActive]);
+
+  // Smooth delayed Boss HP bar
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setBossDelayedHp((prev) => {
+        if (Math.abs(prev - bossHpRef.current) < 4) return bossHpRef.current;
+        return prev + (bossHpRef.current - prev) * 0.22;
+      });
+    }, 40);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const triggerVictory = useCallback(() => {
+    if (rewardGrantedRef.current || phaseRef.current === 'victory') return;
+    rewardGrantedRef.current = true;
+    phaseRef.current = 'victory';
+    setPhase('victory');
+    setCinematicActive(false);
+    sfx.playVictory();
+    grantBattleReward(boss.gemReward, boss.affectionReward);
+  }, [boss.gemReward, boss.affectionReward, grantBattleReward, setCinematicActive]);
+
+  const triggerKnockout = useCallback(() => {
+    if (rewardGrantedRef.current || phaseRef.current === 'ko') return;
+    rewardGrantedRef.current = true;
+    phaseRef.current = 'ko';
+    setPhase('ko');
+    setKoImpactPhase(true);
+    setCinematicActive(false);
+    sfx.playKnockout();
+    grantBattleReward(0, 10);
+
+    scheduleTimeout(() => {
+      setKoImpactPhase(false);
+    }, 420);
+  }, [grantBattleReward, scheduleTimeout, setCinematicActive]);
+
+  const dealDamageToBoss = useCallback(
+    (multiplier: number, element: ElementType, label?: string, punchOnHit?: boolean) => {
+      if (phaseRef.current !== 'fighting' && phaseRef.current !== 'ultimate') return;
+      const effectiveCrit = Math.min(0.98, stats.critRate + (counterBuffMsRef.current > 0 ? 0.35 : 0));
+      const isCrit = Math.random() < effectiveCrit;
+      const variance = 0.94 + Math.random() * 0.12;
+      const raw = stats.atk * multiplier * variance * (isCrit ? 1.55 : 1);
+      const dmg = Math.max(1, Math.round(raw));
+
+      if (isCrit) {
+        sfx.playCrit();
+      } else {
+        sfx.playAttack(element);
+      }
+
+      if (isCrit || punchOnHit) {
+        triggerCameraPunch();
+      }
+
+      const nextHp = Math.max(0, bossHpRef.current - dmg);
+      bossHpRef.current = nextHp;
+      setBossHp(nextHp);
+      setBossHitPulse((n) => n + 1);
+      setCombo((c) => c + 1);
+      comboTimerRef.current = 2600;
+
+      spawnFloatingText(`${dmg.toLocaleString()}`, isCrit ? '#F59E0B' : ELEMENT_META[element].color, {
+        isCrit,
+        subLabel: label ?? (isCrit ? 'CRIT!' : undefined),
+      });
+
+      if (nextHp <= 0) {
+        triggerVictory();
+      }
+    },
+    [stats.atk, stats.critRate, spawnFloatingText, triggerCameraPunch, triggerVictory]
+  );
+
+  // 50ms Real-Time Combat Loop
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (phaseRef.current !== 'fighting') return;
+
+      if (gcdMsRef.current > 0) {
+        const nextGcd = Math.max(0, gcdMsRef.current - TICK_MS);
+        gcdMsRef.current = nextGcd;
+        setGcdMs(nextGcd);
+      }
+      if (skillCdMsRef.current > 0) {
+        const nextSkill = Math.max(0, skillCdMsRef.current - TICK_MS);
+        skillCdMsRef.current = nextSkill;
+        setSkillCdMs(nextSkill);
+      }
+      if (evadeCdMsRef.current > 0) {
+        const nextEvade = Math.max(0, evadeCdMsRef.current - TICK_MS);
+        evadeCdMsRef.current = nextEvade;
+        setEvadeCdMs(nextEvade);
+      }
+      if (counterBuffMsRef.current > 0) {
+        const nextBuff = Math.max(0, counterBuffMsRef.current - TICK_MS);
+        counterBuffMsRef.current = nextBuff;
+        setCounterBuffMs(nextBuff);
+      }
+      if (comboTimerRef.current > 0) {
+        comboTimerRef.current = Math.max(0, comboTimerRef.current - TICK_MS);
+        if (comboTimerRef.current === 0) {
+          setCombo(0);
+        }
+      }
+
+      const gaugeDelta = (TICK_MS / boss.attackIntervalMs) * 100;
+      const nextGauge = bossGaugeRef.current + gaugeDelta;
+
+      if (nextGauge >= WARNING_THRESHOLD && !warningPlayedRef.current) {
+        warningPlayedRef.current = true;
+        sfx.playBossWarning();
+      }
+
+      if (nextGauge >= 100) {
+        bossGaugeRef.current = 0;
+        setBossGauge(0);
+        warningPlayedRef.current = false;
+
+        spawnBossAttackVfx(boss.element);
+        sfx.playPlayerHit();
+        setPlayerHitFlash(true);
+        setScreenShake((n) => n + 1);
+        scheduleTimeout(() => setPlayerHitFlash(false), 320);
+
+        const nextPlayerHp = Math.max(0, playerHpRef.current - boss.attackDamage);
+        playerHpRef.current = nextPlayerHp;
+        setPlayerHp(nextPlayerHp);
+
+        spawnFloatingText(`-${boss.attackDamage}`, '#F43F5E', {
+          isPlayer: true,
+          subLabel: boss.intentName.toUpperCase(),
+        });
+
+        if (nextPlayerHp <= 0) {
+          triggerKnockout();
+        }
+      } else {
+        bossGaugeRef.current = nextGauge;
+        setBossGauge(nextGauge);
+      }
+    }, TICK_MS);
+
+    return () => window.clearInterval(interval);
+  }, [
+    boss.attackIntervalMs,
+    boss.attackDamage,
+    boss.element,
+    boss.intentName,
+    scheduleTimeout,
+    spawnFloatingText,
+    spawnBossAttackVfx,
+    triggerKnockout,
+  ]);
+
+  // Actions
+  const handleBasicAttack = () => {
+    if (phaseRef.current !== 'fighting' || gcdMsRef.current > 0) return;
+    gcdMsRef.current = BASIC_GCD_MS;
+    setGcdMs(BASIC_GCD_MS);
+
+    setHeroLunge(true);
+    scheduleTimeout(() => setHeroLunge(false), 160);
+
+    spawnElementalVfx(char.element, 'basic');
+    dealDamageToBoss(1.0, char.element);
+
+    const nextUlt = Math.min(100, ultEnergyRef.current + 14);
+    ultEnergyRef.current = nextUlt;
+    setUltEnergy(nextUlt);
+  };
+
+  const handleSkill = () => {
+    if (phaseRef.current !== 'fighting' || skillCdMsRef.current > 0) return;
+    skillCdMsRef.current = SKILL_CD_MS;
+    setSkillCdMs(SKILL_CD_MS);
+
+    setHeroLunge(true);
+    scheduleTimeout(() => setHeroLunge(false), 200);
+
+    const isInterrupt = bossGaugeRef.current >= WARNING_THRESHOLD;
+    if (isInterrupt) {
+      bossGaugeRef.current = 0;
+      setBossGauge(0);
+      warningPlayedRef.current = false;
+      showCallout('INTERRUPT BREAK!', 'amber');
+    }
+
+    spawnElementalVfx(weapon.element, 'skill', -18);
+    spawnElementalVfx(weapon.element, 'skill', 22);
+    dealDamageToBoss(
+      isInterrupt ? 2.45 : 1.75,
+      weapon.element,
+      isInterrupt ? 'INTERRUPT BREAK!' : weapon.skillName.toUpperCase(),
+      true
+    );
+
+    const nextUlt = Math.min(100, ultEnergyRef.current + 28);
+    ultEnergyRef.current = nextUlt;
+    setUltEnergy(nextUlt);
+  };
+
+  const handleEvade = () => {
+    if (phaseRef.current !== 'fighting' || evadeCdMsRef.current > 0) return;
+    evadeCdMsRef.current = EVADE_CD_MS;
+    setEvadeCdMs(EVADE_CD_MS);
+
+    setEvadeGhosts(true);
+    scheduleTimeout(() => setEvadeGhosts(false), 380);
+
+    const isPerfect = bossGaugeRef.current >= WARNING_THRESHOLD;
+    if (isPerfect) {
+      bossGaugeRef.current = 0;
+      setBossGauge(0);
+      warningPlayedRef.current = false;
+      counterBuffMsRef.current = COUNTER_BUFF_MS;
+      setCounterBuffMs(COUNTER_BUFF_MS);
+
+      const nextUlt = Math.min(100, ultEnergyRef.current + 20);
+      ultEnergyRef.current = nextUlt;
+      setUltEnergy(nextUlt);
+
+      sfx.playDodge();
+      setEvadeFlash(true);
+      showCallout('PERFECT EVADE // MATRIX', 'cyan');
+      spawnFloatingText('MATRIX EVADE', '#0EA5E9', {
+        isPlayer: true,
+        subLabel: '+35% CRIT · +20% ULT',
+      });
+      scheduleTimeout(() => setEvadeFlash(false), 450);
+    } else {
+      sfx.playTap();
+      spawnFloatingText('DASH', '#64748B', { isPlayer: true });
+    }
+  };
+
+  const handleUltimate = () => {
+    if (phaseRef.current !== 'fighting' || ultEnergyRef.current < 100) return;
+
+    ultEnergyRef.current = 0;
+    setUltEnergy(0);
+    phaseRef.current = 'ultimate';
+    setPhase('ultimate');
+    setUltStep('cutin');
+    setCinematicActive(true);
+    sfx.playUltimateCutIn();
+
+    scheduleTimeout(() => {
+      setUltStep('finisher');
+      spawnElementalVfx(char.element, 'ult', -32);
+      spawnElementalVfx(char.element, 'ult', 28);
+      setScreenShake((n) => n + 1);
+
+      const healAmount = Math.round(stats.maxHp * 0.25);
+      const healedHp = Math.min(stats.maxHp, playerHpRef.current + healAmount);
+      playerHpRef.current = healedHp;
+      setPlayerHp(healedHp);
+      spawnFloatingText(`+${healAmount} HP`, '#10B981', { isPlayer: true, subLabel: 'RESONANCE HEAL' });
+
+      dealDamageToBoss(1.8, char.element, char.ultimateName.toUpperCase(), true);
+
+      scheduleTimeout(() => {
+        if (bossHpRef.current > 0) {
+          dealDamageToBoss(2.4, char.element, 'FINISHER!', true);
+        }
+      }, 220);
+
+      scheduleTimeout(() => {
+        setUltStep(null);
+        setCinematicActive(false);
+        if (bossHpRef.current > 0 && phaseRef.current === 'ultimate') {
+          phaseRef.current = 'fighting';
+          setPhase('fighting');
+        }
+      }, 850);
+    }, 1250);
+  };
+
+  const handleSelectBoss = (index: number) => {
+    if (index === battleBossIndex) return;
+    sfx.playTap();
+    setBattleBoss(index);
+  };
+
+  const handleGearUpLounge = () => {
+    sfx.playTap();
+    openLoungeDrawer('equip');
+    setActiveTab('lounge');
+  };
+
+  const handleNextBoss = () => {
+    sfx.playTap();
+    const nextIdx = (battleBossIndex + 1) % BOSSES.length;
+    setBattleBoss(nextIdx);
+  };
+
+  // Derived visual percentages
+  const bossHpPct = Math.max(0, Math.min(100, (bossHp / boss.maxHp) * 100));
+  const bossDelayedPct = Math.max(0, Math.min(100, (bossDelayedHp / boss.maxHp) * 100));
+  const playerHpPct = Math.max(0, Math.min(100, (playerHp / stats.maxHp) * 100));
+  const isWarning = bossGauge >= WARNING_THRESHOLD && phase === 'fighting';
+  const isLowHp = playerHpPct < 25 && phase === 'fighting';
+  const isMidHp = playerHpPct >= 25 && playerHpPct < 50;
+
+  const playerBarColor =
+    playerHpPct < 25
+      ? 'from-rose-500 to-red-500 animate-pulse'
+      : isMidHp
+      ? 'from-amber-400 to-orange-500'
+      : 'from-emerald-400 to-sky-500';
+
+  const comboTierGlow =
+    combo >= 20
+      ? 'border-amber-400 bg-amber-50/90 shadow-[0_0_14px_rgba(245,158,11,0.45)]'
+      : combo >= 10
+      ? 'border-sky-400 bg-sky-50/90 shadow-[0_0_12px_rgba(14,165,233,0.35)]'
+      : 'border-sky-300/80';
+
+  return (
+    <motion.div
+      key={screenShake > 0 ? `stage-${screenShake % 2}` : 'stage-idle'}
+      animate={
+        screenShake > 0
+          ? { x: [0, -7, 7, -4, 4, 0], y: [0, 3, -3, 2, 0], scale: cameraPunch ? 1.03 : 1 }
+          : { x: 0, y: 0, scale: cameraPunch ? 1.03 : 1 }
+      }
+      transition={{ duration: cameraPunch ? 0.14 : 0.26 }}
+      className="relative w-full h-full overflow-hidden flex flex-col justify-between select-none"
+    >
+      {/* Procedural Sci-Fi Sky-Citadel Arena Background */}
+      <BattleArenaBg
+        bossElement={boss.element}
+        charElement={char.element}
+        isWarning={isWarning}
+        evadeFlash={evadeFlash}
+        isUltimate={phase === 'ultimate'}
+        isKo={phase === 'ko'}
+      />
+
+      {/* 60ms White/Elemental Impact Flash */}
+      <AnimatePresence>
+        {impactFlash && (
+          <motion.div
+            initial={{ opacity: 0.45 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.06 }}
+            className="pointer-events-none absolute inset-0 z-30 bg-white/55"
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Low HP Tension Vignette */}
+      {isLowHp && (
+        <div
+          className="pointer-events-none absolute inset-0 z-10 animate-pulse"
+          style={{
+            boxShadow: 'inset 0 0 65px rgba(244, 63, 94, 0.36)',
+          }}
+        />
+      )}
+
+      {/* Perfect Evade Matrix Flash */}
+      <AnimatePresence>
+        {evadeFlash && (
+          <motion.div
+            initial={{ opacity: 0.65 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            className="pointer-events-none absolute inset-0 z-30 bg-sky-400/20 backdrop-blur-[1px]"
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Player Hit Red Flash */}
+      <AnimatePresence>
+        {playerHitFlash && (
+          <motion.div
+            initial={{ opacity: 0.65 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="pointer-events-none absolute inset-0 z-30 bg-rose-500/30"
+          />
+        )}
+      </AnimatePresence>
+
+      {/* TOP SECTION: Compact Boss Selector + Boss HP/Attack Bar */}
+      <div className="relative z-10 pt-2 px-3 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {BOSSES.map((b, idx) => {
+              const active = idx === battleBossIndex;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => handleSelectBoss(idx)}
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase transition-all cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-sm border border-sky-400/60'
+                      : 'glass-pill text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {b.id === 'boss_sentinel'
+                    ? 'I · SENTINEL'
+                    : b.id === 'boss_valkyrie'
+                    ? 'II · VALKYRIE'
+                    : 'III · SOVEREIGN'}
+                </button>
+              );
+            })}
+          </div>
+
+          {combo > 0 && (
+            <motion.div
+              key={combo}
+              initial={{ scale: 1.25, opacity: 0.85 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className={`glass-pill px-2.5 py-0.5 rounded-full flex items-center gap-1 border ${comboTierGlow}`}
+            >
+              <Zap
+                className={`w-3 h-3 ${
+                  combo >= 20 ? 'text-amber-500 fill-amber-500' : 'text-sky-500 fill-sky-500'
+                }`}
+              />
+              <span className="font-mono-num text-[11px] font-extrabold text-slate-900">
+                COMBO x{combo}
+              </span>
+            </motion.div>
+          )}
+        </div>
+
+        {/* Tightened Boss HP & Attack Gauge Panel */}
+        <div className="glass-panel rounded-xl px-2.5 py-1.5 flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wider"
+                style={{
+                  backgroundColor: bossElem.badgeBg,
+                  color: bossElem.color,
+                  border: `1px solid ${bossElem.border}`,
+                }}
+              >
+                {bossElem.label}
+              </span>
+              <span className="font-display font-bold text-xs text-slate-900 truncate">
+                {boss.name}
+              </span>
+              <span className="text-[9px] font-semibold text-slate-400 tracking-wider">
+                {boss.code}
+              </span>
+            </div>
+            <span className="font-mono-num text-[10px] font-bold text-slate-700">
+              {bossHp.toLocaleString()} / {boss.maxHp.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="relative h-2 w-full rounded-full bg-slate-200/90 overflow-hidden border border-white/80">
+            <div
+              className="absolute inset-y-0 left-0 bg-amber-300/80 transition-all duration-150"
+              style={{ width: `${bossDelayedPct}%` }}
+            />
+            <div
+              className="absolute inset-y-0 left-0 bg-gradient-to-r from-rose-500 via-rose-400 to-amber-400 transition-all duration-100"
+              style={{ width: `${bossHpPct}%` }}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+              {isWarning ? (
+                <span className="text-rose-600 animate-pulse flex items-center gap-1">
+                  <ShieldAlert className="w-3 h-3" />
+                  INCOMING! TAP EVADE
+                </span>
+              ) : (
+                boss.intentName
+              )}
+            </span>
+            <div className="relative h-1.5 flex-1 rounded-full bg-slate-200/80 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-75 ${
+                  isWarning
+                    ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-rose-500 animate-pulse'
+                    : 'bg-gradient-to-r from-sky-400 to-indigo-500'
+                }`}
+                style={{ width: `${Math.min(100, bossGauge)}%` }}
+              />
+            </div>
+            <span className="font-mono-num text-[9px] font-bold text-slate-500 w-7 text-right">
+              {Math.round(bossGauge)}%
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ARENA STAGE: Boss + Scaled-Up Heroine + Multi-Layered VFX */}
+      <div className="relative flex-1 min-h-0 flex flex-col justify-between px-3">
+        {/* Callout Banner */}
+        <AnimatePresence>
+          {calloutBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.94 }}
+              className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30"
+            >
+              <div
+                className={`px-3.5 py-1 rounded-full text-[11px] font-extrabold tracking-widest uppercase shadow-lg border backdrop-blur-md ${
+                  calloutBanner.tone === 'cyan'
+                    ? 'bg-sky-500/90 text-white border-sky-200'
+                    : 'bg-amber-500/95 text-slate-950 border-amber-200'
+                }`}
+              >
+                {calloutBanner.text}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Boss Sprite Zone */}
+        <div className="relative flex-1 min-h-0 flex items-center justify-center">
+          {isWarning && (
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0.4 }}
+              animate={{ scale: [0.95, 1.08, 0.95], opacity: [0.55, 0.95, 0.55] }}
+              transition={{ duration: 0.7, repeat: Infinity }}
+              className="pointer-events-none absolute w-40 h-40 rounded-full border-2 border-rose-500/80"
+              style={{
+                boxShadow: '0 0 28px rgba(244,63,94,0.45), inset 0 0 18px rgba(245,158,11,0.35)',
+              }}
+            />
+          )}
+
+          <motion.img
+            src={boss.image}
+            alt={boss.name}
+            animate={
+              bossHitPulse > 0
+                ? { scale: [1, 0.94, 1], filter: ['brightness(1)', 'brightness(1.4)', 'brightness(1)'] }
+                : { scale: 1 }
+            }
+            transition={{ duration: 0.16 }}
+            className="h-[168px] sm:h-[188px] w-auto object-contain animate-boss-float drop-shadow-[0_14px_24px_rgba(15,23,42,0.18)] pointer-events-none"
+          />
+        </div>
+
+        {/* Heroine Sprite Zone (Scaled Up 280px/310px behind slim dock) */}
+        <div className="relative flex items-end justify-center -mb-3">
+          {/* Elemental Aura */}
+          <div
+            className="pointer-events-none absolute bottom-2 w-52 h-24 rounded-full blur-2xl opacity-45"
+            style={{ backgroundColor: charElem.color }}
+          />
+
+          {/* Slim Equipped WeaponArt Chip (Left Outer Edge) */}
+          <div className="absolute left-0 bottom-5 z-20 flex flex-col items-start gap-1">
+            <div
+              className={`glass-pill rounded-xl px-1.5 py-1 flex items-center gap-1.5 border ${
+                stats.isSync ? 'border-sky-400 shadow-[0_0_14px_rgba(14,165,233,0.35)]' : 'border-white/90'
+              }`}
+            >
+              <WeaponArt id={weapon.id} animated className="w-7 h-7" />
+              <div className="pr-0.5 leading-tight">
+                <div className="text-[9px] font-bold text-slate-800 max-w-[66px] truncate">
+                  {weapon.name}
+                </div>
+                {stats.isSync ? (
+                  <span className="inline-block text-[8px] font-extrabold tracking-wider text-sky-600 uppercase">
+                    SYNC +20%
+                  </span>
+                ) : (
+                  <span className="text-[8px] font-semibold text-slate-400 uppercase">
+                    O{weaponOverclock} · {weaponElem.label}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {counterBuffMs > 0 && (
+              <motion.div
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="px-2 py-0.5 rounded-full bg-sky-500 text-white text-[8px] font-extrabold tracking-wider shadow-sm"
+              >
+                COUNTER +35% CRIT
+              </motion.div>
+            )}
+          </div>
+
+          {/* Matrix Evade Afterimage Ghosts */}
+          <AnimatePresence>
+            {evadeGhosts && (
+              <>
+                <motion.img
+                  src={skin.image}
+                  alt=""
+                  aria-hidden="true"
+                  initial={{ opacity: 0.55, x: 0, scale: 1 }}
+                  animate={{ opacity: 0, x: -34, scale: 0.96 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.34, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-0 h-[280px] sm:h-[310px] w-auto object-contain z-0"
+                  style={{ filter: 'hue-rotate(175deg) saturate(1.8) brightness(1.25) blur(1px)' }}
+                />
+                <motion.img
+                  src={skin.image}
+                  alt=""
+                  aria-hidden="true"
+                  initial={{ opacity: 0.4, x: 0, scale: 1 }}
+                  animate={{ opacity: 0, x: 30, scale: 0.96 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.38, ease: 'easeOut' }}
+                  className="pointer-events-none absolute bottom-0 h-[280px] sm:h-[310px] w-auto object-contain z-0"
+                  style={{ filter: 'hue-rotate(175deg) saturate(1.8) brightness(1.25) blur(1.5px)' }}
+                />
+              </>
+            )}
+          </AnimatePresence>
+
+          {/* Heroine Portrait (Tapping triggers Evade!) */}
+          <motion.button
+            type="button"
+            onClick={handleEvade}
+            aria-label="Heroine - Tap to Evade"
+            animate={
+              phase === 'ko'
+                ? {
+                    rotate: -14,
+                    y: 26,
+                    scale: 0.95,
+                    filter: 'saturate(1.08)',
+                  }
+                : heroLunge
+                ? { y: -18, scale: 1.04, rotate: -2 }
+                : playerHitFlash
+                ? { x: [-8, 6, -3, 0], rotate: [-3, 2, 0] }
+                : evadeFlash
+                ? { x: [0, -18, 0], opacity: [1, 0.72, 1] }
+                : { x: 0, y: 0, rotate: 0, scale: 1 }
+            }
+            transition={{
+              duration: phase === 'ko' ? 0.65 : heroLunge ? 0.14 : 0.24,
+              type: heroLunge ? 'spring' : 'tween',
+              stiffness: 420,
+              damping: 20,
+            }}
+            className="relative z-10 cursor-pointer focus:outline-none bg-transparent border-0 p-0"
+          >
+            {phase === 'ko' && (
+              <div
+                className="pointer-events-none absolute -inset-4 rounded-full blur-2xl opacity-75"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(251, 113, 133, 0.45) 0%, rgba(255, 255, 255, 0.25) 45%, transparent 75%)',
+                }}
+              />
+            )}
+            <motion.img
+              src={skin.image}
+              alt={char.name}
+              animate={
+                phase === 'ko'
+                  ? { scaleY: [1, 1.032, 1], y: [0, -2.5, 0] }
+                  : { scaleY: 1, y: 0 }
+              }
+              transition={
+                phase === 'ko'
+                  ? { duration: 1.9, repeat: Infinity, ease: 'easeInOut' }
+                  : { duration: 0.2 }
+              }
+              className={`h-[280px] sm:h-[310px] w-auto object-contain drop-shadow-[0_12px_22px_rgba(15,23,42,0.16)] ${
+                phase === 'ko' ? '' : 'animate-breathe'
+              }`}
+            />
+
+            {/* Rosy Cheek Blush Glow during KO */}
+            {phase === 'ko' && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0.45, 0.8, 0.45] }}
+                transition={{ duration: 1.8, repeat: Infinity }}
+                className="pointer-events-none absolute top-[22%] left-1/2 -translate-x-1/2 w-16 h-6 rounded-full bg-rose-400/55 blur-md"
+              />
+            )}
+          </motion.button>
+
+          {/* Slim Floating EVADE Pill (Right Outer Edge) */}
+          <div className="absolute right-0 bottom-5 z-20">
+            <button
+              type="button"
+              onClick={handleEvade}
+              disabled={phase !== 'fighting' || evadeCdMs > 0}
+              className={`relative overflow-hidden px-3 py-1.5 rounded-full font-display font-extrabold text-[10px] tracking-wider uppercase transition-all cursor-pointer flex items-center gap-1 ${
+                isWarning && evadeCdMs === 0
+                  ? 'bg-sky-500 text-white shadow-[0_0_20px_rgba(14,165,233,0.65)] ring-2 ring-white animate-bounce'
+                  : evadeCdMs > 0
+                  ? 'glass-pill text-slate-400 cursor-not-allowed'
+                  : 'glass-pill text-slate-800 hover:border-sky-400 active:scale-95'
+              }`}
+            >
+              <Wind className="w-3 h-3" />
+              <span>{evadeCdMs > 0 ? `${(evadeCdMs / 1000).toFixed(1)}s` : 'EVADE'}</span>
+              {evadeCdMs > 0 && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-slate-900/10 pointer-events-none"
+                  style={{ width: `${(evadeCdMs / EVADE_CD_MS) * 100}%` }}
+                />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Element-Specific Multi-Layered VFX & Boss Attack VFX Layer */}
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+          <AnimatePresence>
+            {elementalVfxs.map((v) => {
+              const color = ELEMENT_META[v.element].color;
+              return (
+                <motion.div
+                  key={v.id}
+                  initial={{ opacity: 0.95, scale: 0.65 }}
+                  animate={{ opacity: 0, scale: v.kind === 'ult' ? 1.45 : 1.18 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.42, ease: 'easeOut' }}
+                  className="absolute top-[16%] left-1/2 -translate-x-1/2 w-56 h-56 flex items-center justify-center"
+                >
+                  {v.element === 'cryo' && (
+                    <svg viewBox="0 0 200 200" className="w-full h-full">
+                      <circle
+                        cx="100"
+                        cy="100"
+                        r="68"
+                        fill="none"
+                        stroke="#7DD3FC"
+                        strokeWidth="2.5"
+                        strokeDasharray="10 6"
+                      />
+                      <line
+                        x1="28"
+                        y1="38"
+                        x2="172"
+                        y2="162"
+                        stroke="#FFFFFF"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1="172"
+                        y1="38"
+                        x2="28"
+                        y2="162"
+                        stroke={color}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                      <polygon
+                        points="100,26 112,50 100,74 88,50"
+                        fill="#E0F2FE"
+                        opacity="0.9"
+                      />
+                      <polygon
+                        points="154,100 132,110 112,100 132,90"
+                        fill="#38BDF8"
+                        opacity="0.85"
+                      />
+                    </svg>
+                  )}
+
+                  {v.element === 'flame' && (
+                    <svg
+                      viewBox="0 0 200 200"
+                      className="w-full h-full"
+                      style={{ transform: `rotate(${v.angle}deg)` }}
+                    >
+                      <path
+                        d="M 24 140 Q 100 18 178 134 Q 104 62 24 140 Z"
+                        fill="url(#flameArcGrad)"
+                      />
+                      <defs>
+                        <linearGradient id="flameArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#FB7185" stopOpacity="0.2" />
+                          <stop offset="50%" stopColor="#FEF08A" stopOpacity="0.98" />
+                          <stop offset="100%" stopColor="#F43F5E" stopOpacity="0.2" />
+                        </linearGradient>
+                      </defs>
+                      <circle cx="62" cy="60" r="4" fill="#FDE047" />
+                      <circle cx="138" cy="54" r="5" fill="#FB7185" />
+                      <circle cx="100" cy="36" r="3.5" fill="#FFFFFF" />
+                    </svg>
+                  )}
+
+                  {v.element === 'prism' && (
+                    <svg viewBox="0 0 200 200" className="w-full h-full">
+                      <polygon
+                        points="100,18 172,144 28,144"
+                        fill="none"
+                        stroke="#E9D5FF"
+                        strokeWidth="2.5"
+                      />
+                      <polygon
+                        points="100,182 172,56 28,56"
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1="100"
+                        y1="10"
+                        x2="100"
+                        y2="190"
+                        stroke="#FFFFFF"
+                        strokeWidth="5"
+                        opacity="0.9"
+                      />
+                      <circle cx="100" cy="100" r="24" fill="#C084FC" opacity="0.35" />
+                    </svg>
+                  )}
+
+                  {v.element === 'volt' && (
+                    <svg
+                      viewBox="0 0 200 200"
+                      className="w-full h-full"
+                      style={{ transform: `rotate(${v.angle}deg)` }}
+                    >
+                      <polyline
+                        points="18,130 68,88 94,112 140,62 184,38"
+                        fill="none"
+                        stroke="#8B5CF6"
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity="0.7"
+                      />
+                      <polyline
+                        points="18,130 68,88 94,112 140,62 184,38"
+                        fill="none"
+                        stroke="#E0E7FF"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="100" cy="100" r="34" fill="none" stroke="#38BDF8" strokeWidth="2" strokeDasharray="8 6" />
+                      <circle cx="140" cy="62" r="5" fill="#F0ABFC" />
+                    </svg>
+                  )}
+
+                  {/* Directional Impact Sparks */}
+                  <div
+                    className="absolute w-2.5 h-2.5 rounded-full bg-white"
+                    style={{
+                      transform: `translate(${v.angle}px, -22px)`,
+                      boxShadow: `0 0 12px ${color}`,
+                    }}
+                  />
+                  <div
+                    className="absolute w-2 h-2 rounded-full"
+                    style={{
+                      backgroundColor: color,
+                      transform: `translate(${-v.angle}px, 24px)`,
+                      boxShadow: `0 0 10px ${color}`,
+                    }}
+                  />
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+
+          {/* Boss Incoming Attack VFX */}
+          <AnimatePresence>
+            {bossAttackVfxs.map((b) => (
+              <motion.div
+                key={b.id}
+                initial={{ opacity: 0.95, y: -60, scale: 0.7 }}
+                animate={{ opacity: 0, y: 120, scale: 1.25 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.38, ease: 'easeIn' }}
+                className="absolute top-[36%] left-1/2 -translate-x-1/2 w-52 h-52 flex items-center justify-center"
+              >
+                {b.element === 'flame' ? (
+                  /* Solar Lance: Twin Crimson Spears */
+                  <svg viewBox="0 0 200 200" className="w-full h-full">
+                    <polygon points="65,10 80,160 55,160" fill="#F43F5E" opacity="0.9" />
+                    <polygon points="135,10 145,160 120,160" fill="#FB923C" opacity="0.9" />
+                    <polygon points="68,15 74,155 61,155" fill="#FFFFFF" opacity="0.8" />
+                    <polygon points="133,15 139,155 126,155" fill="#FFFFFF" opacity="0.8" />
+                  </svg>
+                ) : (
+                  /* Singularity Collapse: Imploding Violet Ring */
+                  <svg viewBox="0 0 200 200" className="w-full h-full">
+                    <circle
+                      cx="100"
+                      cy="100"
+                      r="70"
+                      fill="rgba(168,85,247,0.2)"
+                      stroke="#C084FC"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="100"
+                      cy="100"
+                      r="34"
+                      fill="rgba(15,23,42,0.55)"
+                      stroke="#E9D5FF"
+                      strokeWidth="3"
+                    />
+                  </svg>
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+
+          {/* Floating Damage & Status Numbers */}
+          <AnimatePresence>
+            {floatingTexts.map((f) => (
+              <motion.div
+                key={f.id}
+                initial={{ opacity: 1, y: 0, scale: f.isCrit ? 1.25 : 0.95 }}
+                animate={{ opacity: 0, y: -36, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.78, ease: 'easeOut' }}
+                className="absolute flex flex-col items-center pointer-events-none"
+                style={{ left: `${f.x}%`, top: `${f.y}%`, transform: 'translateX(-50%)' }}
+              >
+                {f.subLabel && (
+                  <span
+                    className="text-[9px] font-extrabold tracking-widest uppercase px-1.5 rounded bg-white/85 backdrop-blur-xs shadow-xs"
+                    style={{ color: f.color }}
+                  >
+                    {f.subLabel}
+                  </span>
+                )}
+                <span
+                  className={`font-mono-num font-black drop-shadow-[0_2px_4px_rgba(255,255,255,0.95)] ${
+                    f.isCrit ? 'text-xl' : 'text-base'
+                  }`}
+                  style={{ color: f.color }}
+                >
+                  {f.text}
+                </span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* BOTTOM HUD: Slim Single-Row Player HP Strip + 40px 3-Button Pill Dock */}
+      <div className="relative z-20 px-3 pb-[72px] flex flex-col gap-1.5">
+        {/* Compact Single-Row Player HP Strip */}
+        <div className="glass-panel rounded-xl py-1 px-2.5 flex items-center gap-2">
+          <span className="font-display font-bold text-[11px] text-slate-900 shrink-0">
+            {char.name}
+          </span>
+          <div className="h-2 flex-1 rounded-full bg-slate-200/90 overflow-hidden border border-white/80">
+            <div
+              className={`h-full bg-gradient-to-r transition-all duration-150 ${playerBarColor}`}
+              style={{ width: `${playerHpPct}%` }}
+            />
+          </div>
+          <span className="font-mono-num text-[10px] font-bold text-slate-800 shrink-0">
+            {playerHp.toLocaleString()}/{stats.maxHp.toLocaleString()}
+          </span>
+        </div>
+
+        {/* Compact 40px-Tall Horizontal Pill 3-Button Action Dock */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {/* BASIC */}
+          <button
+            type="button"
+            onClick={handleBasicAttack}
+            disabled={phase !== 'fighting' || gcdMs > 0}
+            className="relative overflow-hidden glass-panel-strong rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform disabled:opacity-70"
+          >
+            <Swords className="w-3.5 h-3.5 text-slate-800 shrink-0" />
+            <span className="font-display font-extrabold text-[11px] tracking-wider text-slate-900">
+              BASIC
+            </span>
+            {gcdMs > 0 && (
+              <div
+                className="absolute inset-0 bg-slate-900/15 pointer-events-none"
+                style={{ transform: `scaleX(${gcdMs / BASIC_GCD_MS})`, transformOrigin: 'left' }}
+              />
+            )}
+          </button>
+
+          {/* SKILL */}
+          <button
+            type="button"
+            onClick={handleSkill}
+            disabled={phase !== 'fighting' || skillCdMs > 0}
+            className={`relative overflow-hidden glass-panel-strong rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform ${
+              isWarning && skillCdMs === 0 ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : ''
+            } disabled:opacity-75`}
+          >
+            <Flame className="w-3.5 h-3.5 shrink-0" style={{ color: weaponElem.color }} />
+            <span className="font-display font-extrabold text-[11px] tracking-wider text-slate-900">
+              {skillCdMs > 0
+                ? `${(skillCdMs / 1000).toFixed(1)}s`
+                : isWarning
+                ? 'BREAK!'
+                : 'SKILL'}
+            </span>
+            {skillCdMs > 0 && (
+              <div
+                className="absolute inset-0 bg-slate-900/20 pointer-events-none"
+                style={{ width: `${(skillCdMs / SKILL_CD_MS) * 100}%` }}
+              />
+            )}
+          </button>
+
+          {/* ULTIMATE */}
+          <button
+            type="button"
+            onClick={handleUltimate}
+            disabled={phase !== 'fighting' || ultEnergy < 100}
+            className={`relative overflow-hidden rounded-full h-10 px-2.5 flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+              ultEnergy >= 100
+                ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-[0_0_20px_rgba(14,165,233,0.55)] ring-2 ring-white'
+                : 'glass-panel text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-display font-extrabold text-[11px] tracking-wider">
+              {ultEnergy >= 100 ? 'ULT!' : `ULT ${ultEnergy}%`}
+            </span>
+            {ultEnergy < 100 && (
+              <div
+                className="absolute bottom-0 left-0 h-1 bg-sky-400/80 transition-all duration-150"
+                style={{ width: `${ultEnergy}%` }}
+              />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* ULTIMATE CUT-IN CINEMATIC OVERLAY */}
+      <AnimatePresence>
+        {phase === 'ultimate' && ultStep && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-50 bg-slate-950/90 flex items-center justify-center overflow-hidden"
+          >
+            {ultStep === 'cutin' ? (
+              <>
+                <div
+                  className="absolute inset-0 opacity-35"
+                  style={{
+                    backgroundImage:
+                      'repeating-linear-gradient(-16deg, transparent, transparent 14px, rgba(56,189,248,0.45) 15px, transparent 17px)',
+                  }}
+                />
+                <motion.div
+                  initial={{ x: '-100%', skewX: -12 }}
+                  animate={{ x: '0%', skewX: -12 }}
+                  transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative w-[115%] h-[230px] overflow-hidden border-y-2 border-sky-300 shadow-[0_0_45px_rgba(14,165,233,0.7)]"
+                  style={{
+                    background: `linear-gradient(110deg, #0F172A 0%, ${char.accentColor}44 55%, #0F172A 100%)`,
+                  }}
+                >
+                  <motion.img
+                    src={skin.image}
+                    alt={char.name}
+                    initial={{ scale: 1.9, x: 30 }}
+                    animate={{ scale: 2.25, x: 0 }}
+                    transition={{ duration: 1.1, ease: 'easeOut' }}
+                    className="w-full h-full object-cover"
+                    style={{ objectPosition: `50% ${char.portraitFocusY}` }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-transparent to-slate-950/75" />
+                  <div className="absolute bottom-4 left-8 right-8 flex flex-col">
+                    <span className="text-[10px] font-extrabold tracking-[0.28em] text-sky-300 uppercase">
+                      {char.codename} // ULTIMATE
+                    </span>
+                    <span className="font-display font-black text-2xl text-white tracking-tight drop-shadow-md">
+                      {char.ultimateName}
+                    </span>
+                    <span className="text-xs text-sky-100/90 italic mt-0.5">
+                      “{char.ultimateTagline}”
+                    </span>
+                  </div>
+                </motion.div>
+              </>
+            ) : (
+              <motion.div
+                initial={{ scale: 0.6, opacity: 0.2 }}
+                animate={{ scale: 1.3, opacity: [0.95, 0.4, 0] }}
+                transition={{ duration: 0.75 }}
+                className="w-80 h-80 rounded-full"
+                style={{
+                  background: `radial-gradient(circle, #ffffff 0%, ${charElem.color} 45%, transparent 72%)`,
+                }}
+              />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ALLURING ANIME KNOCKOUT ("KO") OVERLAY */}
+      <AnimatePresence>
+        {phase === 'ko' && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-40 pointer-events-auto flex flex-col justify-between overflow-hidden"
+          >
+            {/* Warm Flushed Vignette */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 56%, rgba(251, 113, 133, 0.14) 0%, rgba(15, 23, 42, 0.56) 85%)',
+              }}
+            />
+
+            {/* 0.4s Slow-Mo Impact Shockwave + Frosted Rose-Crystal Glass-Shatter Polygon Burst */}
+            {koImpactPhase && (
+              <>
+                <motion.div
+                  initial={{ scale: 0.3, opacity: 0.95 }}
+                  animate={{ scale: 2.2, opacity: 0 }}
+                  transition={{ duration: 0.42, ease: 'easeOut' }}
+                  className="pointer-events-none absolute inset-0 m-auto w-64 h-64 rounded-full border-4 border-rose-300/90 shadow-[0_0_50px_rgba(251,113,133,0.85)]"
+                />
+                {SHARD_POLYGONS.map((clip, i) => {
+                  const angleRad = (i / SHARD_POLYGONS.length) * Math.PI * 2;
+                  return (
+                    <motion.div
+                      key={i}
+                      initial={{ x: 0, y: 0, opacity: 0.95, scale: 0.6, rotate: 0 }}
+                      animate={{
+                        x: Math.cos(angleRad) * 145,
+                        y: Math.sin(angleRad) * 145,
+                        opacity: 0,
+                        scale: 1.3,
+                        rotate: i % 2 === 0 ? 95 : -95,
+                      }}
+                      transition={{ duration: 0.42, ease: 'easeOut' }}
+                      className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 bg-gradient-to-br from-white/90 via-rose-200/80 to-rose-400/70 backdrop-blur-xs"
+                      style={{ clipPath: clip }}
+                    />
+                  );
+                })}
+              </>
+            )}
+
+            {/* Drifting Rose Petals & Sparkling Defeated Heart-Crack Particles */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              {KO_PETALS.map((p) => (
+                <motion.div
+                  key={p.id}
+                  initial={{ y: -24, opacity: 0, rotate: 0 }}
+                  animate={{
+                    y: [0, 560],
+                    x: [0, p.id % 2 === 0 ? 18 : -18, 0],
+                    opacity: [0, 0.9, 0.85, 0],
+                    rotate: [0, p.id % 2 === 0 ? 160 : -160],
+                  }}
+                  transition={{
+                    duration: p.duration,
+                    delay: p.delay,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  className="absolute top-0"
+                  style={{ left: `${p.leftPct}%` }}
+                >
+                  {p.isHeart ? (
+                    <Heart
+                      className="text-rose-300 fill-rose-400/75 drop-shadow-[0_0_6px_rgba(251,113,133,0.7)]"
+                      style={{ width: p.size, height: p.size }}
+                    />
+                  ) : (
+                    <div
+                      className="rounded-tl-full rounded-br-full bg-gradient-to-br from-rose-200 to-pink-400 opacity-85 shadow-sm"
+                      style={{ width: p.size, height: p.size * 0.65 }}
+                    />
+                  )}
+                </motion.div>
+              ))}
+            </div>
+
+            {/* Top Badge positioned cleanly below Boss HUD */}
+            <div className="pt-[122px] px-4 flex justify-center">
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="glass-pill px-3.5 py-1 rounded-full text-[10px] font-extrabold tracking-[0.22em] text-rose-600 uppercase border border-rose-200"
+              >
+                DEFEAT // VITALITY DEPLETED
+              </motion.div>
+            </div>
+
+            {/* Bottom Flustered KO Dialogue + Recovery Card */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35, duration: 0.35 }}
+              className="px-4 pb-[84px] flex flex-col gap-2.5"
+            >
+              <div className="glass-panel-strong rounded-2xl px-3.5 py-2.5 border border-rose-200/90">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-400" />
+                  <span className="font-display font-bold text-xs text-slate-900">
+                    {char.name}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-700 italic">
+                  “{getKoLine(char.id)}”
+                </p>
+              </div>
+
+              <div className="glass-panel-strong rounded-2xl p-3.5 flex flex-col gap-2.5 border border-white">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-extrabold tracking-widest text-rose-500 uppercase">
+                      KNOCKOUT // RECOVERY
+                    </div>
+                    <div className="font-display font-bold text-sm text-slate-900">
+                      Tactical Retreat
+                    </div>
+                  </div>
+                  <div className="glass-pill px-2.5 py-1 rounded-full flex items-center gap-1 text-[11px] font-bold text-rose-600">
+                    <Heart className="w-3.5 h-3.5 fill-rose-400 text-rose-500" />
+                    <span>+10 Affection XP</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      resetBattle();
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-slate-900 text-white font-display font-bold text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>RETRY BATTLE</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGearUpLounge}
+                    className="py-2.5 px-3 rounded-xl glass-pill text-slate-800 font-display font-bold text-xs tracking-wider uppercase border border-sky-300/80 hover:bg-sky-50 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    GEAR UP (LOUNGE)
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* VICTORY OVERLAY */}
+      <AnimatePresence>
+        {phase === 'victory' && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-40 bg-slate-900/35 backdrop-blur-xs flex items-center justify-center px-5"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 16 }}
+              animate={{ scale: 1, y: 0 }}
+              className="glass-panel-strong w-full rounded-3xl p-5 flex flex-col items-center text-center gap-3 border border-white"
+            >
+              <div className="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-300 text-sky-600 text-[10px] font-extrabold tracking-[0.22em] uppercase">
+                OPERATION COMPLETE
+              </div>
+              <div>
+                <h3 className="font-display font-black text-xl text-slate-900">
+                  VICTORY
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {boss.name} neutralized
+                </p>
+              </div>
+
+              <div className="w-full grid grid-cols-2 gap-2 my-1">
+                <div className="glass-pill rounded-2xl py-2.5 px-3 flex items-center justify-center gap-1.5">
+                  <Gem className="w-4 h-4 text-sky-500" />
+                  <span className="font-mono-num font-extrabold text-sm text-slate-900">
+                    +{boss.gemReward}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-500">GEMS</span>
+                </div>
+                <div className="glass-pill rounded-2xl py-2.5 px-3 flex items-center justify-center gap-1.5">
+                  <Heart className="w-4 h-4 text-rose-500 fill-rose-400" />
+                  <span className="font-mono-num font-extrabold text-sm text-slate-900">
+                    +{boss.affectionReward}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-500">BOND XP</span>
+                </div>
+              </div>
+
+              <div className="w-full grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    resetBattle();
+                  }}
+                  className="py-2.5 px-3 rounded-xl glass-pill text-slate-800 font-display font-bold text-xs tracking-wider uppercase cursor-pointer active:scale-95 transition-transform"
+                >
+                  REMATCH
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextBoss}
+                  className="py-2.5 px-3 rounded-xl bg-sky-500 text-white font-display font-bold text-xs tracking-wider uppercase shadow-md cursor-pointer active:scale-95 transition-transform"
+                >
+                  NEXT BOSS
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+};
+
+export default Battle;
