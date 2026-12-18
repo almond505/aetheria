@@ -348,6 +348,112 @@ export const WeaponArt: React.FC<WeaponArtProps> = ({
           </g>
         );
 
+      case 'w_kuroha_ssr':
+        // Tempest Fang Knuckles: High-voltage cyber claw gauntlets with amber-violet arcs
+        return (
+          <g filter={`url(#glow-${uid})`}>
+            <defs>
+              <linearGradient id={`kuroha-volt-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#18181b" />
+                <stop offset="50%" stopColor="#6d28d9" />
+                <stop offset="100%" stopColor="#c4b5fd" />
+              </linearGradient>
+              <linearGradient id={`kuroha-claw-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#fef08a" />
+                <stop offset="55%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#7c3aed" />
+              </linearGradient>
+            </defs>
+            <circle cx="52" cy="48" r="34" fill="#8b5cf6" opacity="0.16">
+              {animated && (
+                <animate
+                  attributeName="opacity"
+                  values="0.10;0.30;0.10"
+                  dur="1.9s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+            {/* Gauntlet wrist cuff */}
+            <path
+              d="M18 76 L36 58 L54 72 L34 88 Z"
+              fill={`url(#kuroha-volt-${uid})`}
+              stroke="#a78bfa"
+              strokeWidth="1.4"
+            />
+            {/* Knuckle chassis */}
+            <path
+              d="M34 56 L54 36 L74 50 L54 72 Z"
+              fill={`url(#kuroha-volt-${uid})`}
+              stroke="#ddd6fe"
+              strokeWidth="1.2"
+            />
+            {/* Twin Lightning Fang Claws */}
+            <polygon points="54,36 78,16 66,40" fill={`url(#kuroha-claw-${uid})`} />
+            <polygon points="64,44 88,24 72,50" fill={`url(#kuroha-claw-${uid})`} />
+            {/* Electric Arc Bolt */}
+            <polyline
+              points="28,44 38,38 35,48 48,36"
+              fill="none"
+              stroke="#fde047"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="48" cy="54" r="3.2" fill="#f59e0b" stroke="#fef08a" strokeWidth="1" />
+            <circle cx="78" cy="64" r="1.5" fill="#c4b5fd" />
+          </g>
+        );
+
+      case 'w_rina_ssr':
+        // Neon Pulse Tonfas: Sleek twin cyber tonfas with glowing violet-teal conduits
+        return (
+          <g filter={`url(#glow-${uid})`}>
+            <defs>
+              <linearGradient id={`rina-body-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#0f172a" />
+                <stop offset="50%" stopColor="#7e22ce" />
+                <stop offset="100%" stopColor="#e9d5ff" />
+              </linearGradient>
+              <linearGradient id={`rina-teal-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#5eead4" />
+                <stop offset="100%" stopColor="#8b5cf6" />
+              </linearGradient>
+            </defs>
+            <circle cx="52" cy="48" r="34" fill="#a855f7" opacity="0.16">
+              {animated && (
+                <animate
+                  attributeName="opacity"
+                  values="0.10;0.28;0.10"
+                  dur="2.1s"
+                  repeatCount="indefinite"
+                />
+              )}
+            </circle>
+            {/* Primary Tonfa Shaft */}
+            <path
+              d="M22 76 L76 22 L83 29 L29 83 Z"
+              fill={`url(#rina-body-${uid})`}
+              stroke="#d8b4fe"
+              strokeWidth="1.2"
+            />
+            {/* Side Handle */}
+            <path
+              d="M36 56 L22 42 L28 36 L42 50 Z"
+              fill={`url(#rina-body-${uid})`}
+              stroke="#5eead4"
+              strokeWidth="1.1"
+            />
+            {/* Neon Energy Conduit Strip */}
+            <line x1="32" y1="74" x2="77" y2="29" stroke={`url(#rina-teal-${uid})`} strokeWidth="2.8" strokeLinecap="round" />
+            {/* Emitter Tip & Spark Rings */}
+            <polygon points="75,21 88,14 82,28" fill="#5eead4" />
+            <circle cx="24" cy="40" r="2.6" fill="#5eead4" />
+            <circle cx="64" cy="64" r="1.5" fill="#d8b4fe" />
+            <circle cx="44" cy="24" r="1.5" fill="#5eead4" />
+          </g>
+        );
+
       case 'w_cryo_sr':
         return (
           <g filter={`url(#glow-${uid})`}>

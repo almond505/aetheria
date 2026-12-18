@@ -270,6 +270,36 @@ export const CHARACTERS: CharacterDef[] = [
     accentColor: '#a855f7',
     portraitFocusY: '16%',
   },
+  {
+    id: 'kuroha',
+    name: 'Kuroha',
+    title: 'Volt Viper',
+    codename: 'KAGE-08',
+    element: 'volt',
+    baseAtk: 170,
+    baseHp: 1210,
+    critRate: 0.26,
+    signatureWeaponId: 'w_kuroha_ssr',
+    ultimateName: 'Arc-Fang Blitz',
+    ultimateTagline: "Don't blink, Commander—let's see how long you can keep up~",
+    accentColor: '#8b5cf6',
+    portraitFocusY: '18%',
+  },
+  {
+    id: 'rina',
+    name: 'Rina Tachibana',
+    title: 'Neon Wildcat',
+    codename: 'SPARK-06',
+    element: 'volt',
+    baseAtk: 166,
+    baseHp: 1220,
+    critRate: 0.24,
+    signatureWeaponId: 'w_rina_ssr',
+    ultimateName: 'Starlight Flash Kick',
+    ultimateTagline: 'Watch closely, Commander—I’ll light up the whole skyline just for you!',
+    accentColor: '#a855f7',
+    portraitFocusY: '18%',
+  },
 ];
 
 export const SKINS: SkinDef[] = [
@@ -435,6 +465,60 @@ export const SKINS: SkinDef[] = [
     image: '/assets/chars/jovian_runway.png',
     isDefault: false,
   },
+  {
+    id: 'kuroha_base',
+    characterId: 'kuroha',
+    name: 'Shadow Conduit',
+    subtitle: 'Urban Volt Techwear',
+    rarity: 'R',
+    image: '/assets/chars/kuroha_base.png',
+    isDefault: true,
+  },
+  {
+    id: 'kuroha_summer',
+    characterId: 'kuroha',
+    name: 'Tidebreaker Dash',
+    subtitle: 'Swim Club Sprint',
+    rarity: 'SR',
+    image: '/assets/chars/kuroha_summer.png',
+    isDefault: false,
+  },
+  {
+    id: 'kuroha_lounge',
+    characterId: 'kuroha',
+    name: 'Velvet Wildcat',
+    subtitle: 'After-Hours Cyber Cat',
+    rarity: 'SSR',
+    image: '/assets/chars/kuroha_lounge.png',
+    isDefault: false,
+  },
+  {
+    id: 'rina_base',
+    characterId: 'rina',
+    name: 'Campus Overdrive',
+    subtitle: 'Cardigan & Volt Pleats',
+    rarity: 'R',
+    image: '/assets/chars/rina_base.png',
+    isDefault: true,
+  },
+  {
+    id: 'rina_summer',
+    characterId: 'rina',
+    name: 'Azure Breeze',
+    subtitle: 'Sheer Resort Pareo',
+    rarity: 'SR',
+    image: '/assets/chars/rina_summer.png',
+    isDefault: false,
+  },
+  {
+    id: 'rina_lounge',
+    characterId: 'rina',
+    name: 'Midnight Runway',
+    subtitle: 'Neon Velvet & Fur Bolero',
+    rarity: 'SSR',
+    image: '/assets/chars/rina_lounge.png',
+    isDefault: false,
+  },
 ];
 
 export const WEAPONS: WeaponDef[] = [
@@ -492,6 +576,28 @@ export const WEAPONS: WeaponDef[] = [
     skillName: 'Phantom Star Barrage',
     skillDesc: 'Syncs with Jovian Jordan to unleash astral punches and boost combat stats by +20%.',
     syncCharacterId: 'jovian',
+  },
+  {
+    id: 'w_kuroha_ssr',
+    name: 'Tempest Fang Knuckles',
+    rarity: 'SSR',
+    element: 'volt',
+    atkBonus: 188,
+    critBonus: 0.17,
+    skillName: 'Arc-Fang Surge',
+    skillDesc: 'Syncs with Kuroha to discharge high-voltage claws and boost combat stats by +20%.',
+    syncCharacterId: 'kuroha',
+  },
+  {
+    id: 'w_rina_ssr',
+    name: 'Neon Pulse Tonfas',
+    rarity: 'SSR',
+    element: 'volt',
+    atkBonus: 184,
+    critBonus: 0.16,
+    skillName: 'Flash-Step Resonance',
+    skillDesc: 'Syncs with Rina Tachibana to chain neon arc bursts and boost combat stats by +20%.',
+    syncCharacterId: 'rina',
   },
   {
     id: 'w_cryo_sr',
@@ -1167,6 +1273,108 @@ const DIALOGUE_TABLE: Record<string, Record<TouchZone, [string, string, string]>
       'Take my hand, Commander. We’re walking out of here like royalty.',
     ],
   },
+  kuroha_base: {
+    head: [
+      'Hah? Patting my head out of nowhere—trying to mess up my hairpins, Commander?',
+      'Hehe, your hand’s kinda warm. Careful or I’ll shock you back~',
+      'Alright, alright, you can pet me a little longer. Don’t get smug about it though!',
+    ],
+    torso: [
+      'Whoa there, sneaky fingers! My jacket’s already slipping off as it is!',
+      'Checking my pulse? Spoiler: I’m way faster than you think, Commander~',
+      'Keep leaning in like that and I’m pinning you to the briefing table!',
+    ],
+    lower: [
+      'Hey! Eyes up here—my greaves are high-voltage, not eye candy!',
+      'Ooh, bold move checking my thigh strap. Wanna test my kick speed next?',
+      'Tch, you really don’t hold back around me, huh? Fine—race you to the lounge.',
+    ],
+  },
+  kuroha_summer: {
+    head: [
+      'Don’t knock my shades off! I only wear them so I can stare at you without getting caught~',
+      'Poolside sun’s blazing, and you’re still messing with my hair?',
+      'C’mere—if you’re gonna pat my head, at least sit under the umbrella with me.',
+    ],
+    torso: [
+      'H-hey! Stop staring at my tan lines—your face is turning red, Commander!',
+      'Like the swimsuit? Bet you didn’t expect me to look this good off-duty~',
+      'Okay, fine—you can help put sunscreen on my shoulders. Don’t make it weird!',
+    ],
+    lower: [
+      'Careful with the thigh band, it’s still wet from the pool!',
+      'Trying to trip me? Nice try—my reflexes are way too sharp for you!',
+      'Last one into the water buys shaved ice—and holds my hand on the walk back~',
+    ],
+  },
+  kuroha_lounge: {
+    head: [
+      'Hehe, like the cyber cat ears? Don’t pull them unless you want a playful bite~',
+      'Mmm... keep scratching right behind the headband and I might actually purr.',
+      'No teasing tonight—just lean back and let me curl up beside you, Commander.',
+    ],
+    torso: [
+      'Whoa—tugging my cardigan off already? Someone’s impatient tonight~',
+      'Hear that little bell? Every time you get close, my heart rings louder.',
+      'Stop smirking and pull me closer. You’ve been staring at this corset all night.',
+    ],
+    lower: [
+      'Oho? Checking the garters now? You’ve got zero shame, Commander~',
+      'Velvet and thigh-highs—pretty dangerous combo when we’re alone, isn’t it?',
+      'Lock the door already. Tonight, you’re not escaping me until morning~',
+    ],
+  },
+  rina_base: {
+    head: [
+      'Careful with the hairpins, Commander—I spent twenty minutes getting this braid right!',
+      'Hehe, patting my head like I’m your favorite kouhai? Not that I’m complaining~',
+      'You’ve got such a gentle touch... keep doing that and I’ll never leave your squad.',
+    ],
+    torso: [
+      'Whoa, fixing my ribbon? Smooth excuse to get closer, Commander!',
+      'This pink cardigan’s my lucky charm—wanna feel how soft it is?',
+      'My heart’s totally racing right now... don’t pretend you didn’t notice!',
+    ],
+    lower: [
+      'Mind the volt straps on my skirt—they glow brighter when I’m excited!',
+      'Checking out my uniform? Rate it ten out of ten and I’ll buy you coffee.',
+      'Walk me back after patrol tonight, okay? Just the two of us.',
+    ],
+  },
+  rina_summer: {
+    head: [
+      'The sea breeze is amazing! Wait—did a strand of hair get in my face?',
+      'Sunlit water and teal hoops—bet I’m the brightest thing on this beach!',
+      'Look at me, Commander! Forget the waves—I’m right here.',
+    ],
+    torso: [
+      'Hehe, like the sheer cover-up? Just enough mystery to keep you guessing~',
+      'Applying sunscreen? Careful—my skin’s super ticklish around my ribs!',
+      'Come closer into the shade with me. I saved the best spot on the towel for you.',
+    ],
+    lower: [
+      'Watch the pareo knot! One tug and the wind’s taking it!',
+      'Sand’s warm, water’s cool—grab my hand and let’s run in!',
+      'Stay by my side until the sunset hits the water, Commander.',
+    ],
+  },
+  rina_lounge: {
+    head: [
+      'Earrings sparkling, hair styled—ready for the VIP after-party, Commander?',
+      'A gentle headpat in a dress like this? You really know how to make me blush.',
+      'Tonight’s all ours. No alarms, no missions—just you and me.',
+    ],
+    torso: [
+      'The fur bolero’s super plush, right? Go ahead—feel how warm it is.',
+      'Neon seams on black velvet... I picked this dress hoping you’d stare.',
+      'Hold my waist, Commander. Let’s dance right here in the penthouse.',
+    ],
+    lower: [
+      'Careful with the stockings—the neon trim lights up with every step!',
+      'Heels are killing me a little... mind if I lean on your shoulder?',
+      'Don’t let go of my hand tonight, okay? I want this evening to last.',
+    ],
+  },
 };
 
 const KO_LINES: Record<string, string> = {
@@ -1182,6 +1390,10 @@ const KO_LINES: Record<string, string> = {
     'Hmph... my coat’s torn and my threads snapped... Catch me, Commander—if I’m falling, I’m pulling you down with me~',
   jovian:
     'Tch... even a king can take a knee. Give me a hand, Commander—next round, I’m shattering their whole horizon!',
+  kuroha:
+    'N-no way... my battery actually hit zero?! D-don’t laugh, Commander—pick me up before I shock you!',
+  rina:
+    'Ow... my heels slipped at the worst second! Catch me, Commander—I’m not letting this round end here!',
 };
 
 export function getLoungeDialogue(skinId: string, zone: TouchZone, affectionLevel: number): string {
